@@ -168,7 +168,7 @@ public class BookingSpaceService {
         int guestsCount = request.space().guestsCount();
         boolean withCaterer = request.space().withCaterer();
 
-        Space space = spaceRepository.findById(request.space().spaceId())
+        Space space = spaceRepository.findForBooking(request.space().spaceId())
                 .orElseThrow(() -> new ResourceNotFoundException("Espace introuvable avec l'id : " + request.space().spaceId()));
         if (space.getCapacity() != null && guestsCount > space.getCapacity()) {
             throw new UnprocessableEntityException("La capacité de l'espace est de " + space.getCapacity() + " personnes.");
@@ -249,7 +249,7 @@ public class BookingSpaceService {
 
         if (request.meetingRooms() != null) {
             for (BookingSpaceRequest.MeetingRoomItem item : request.meetingRooms()) {
-                MeetingRoom meetingRoom = meetingRoomRepository.findById(item.meetingRoomId())
+                MeetingRoom meetingRoom = meetingRoomRepository.findForBooking(item.meetingRoomId())
                         .orElseThrow(() -> new ResourceNotFoundException("Salle de réunion introuvable avec l'id : " + item.meetingRoomId()));
                 MeetingRoomService meetingService = meetingRoomServiceRepository.findById(item.serviceId())
                         .orElseThrow(() -> new ResourceNotFoundException("Service de salle de réunion introuvable avec l'id : " + item.serviceId()));
@@ -557,7 +557,7 @@ public class BookingSpaceService {
                 reason, user.getIdUser(), operationId);
     }
 
-    private void validateRequest(BookingSpaceRequest request, String username) {
+    void validateRequest(BookingSpaceRequest request, String username) {
         if (request == null || request.space() == null) throw new ValidationException("Les données de réservation espace sont obligatoires.", "space");
         LocalDate todayInMadagascar = LocalDate.now(MADAGASCAR);
         if (request.space().eventDate() == null || request.space().eventDate().isBefore(todayInMadagascar)) {
@@ -614,7 +614,7 @@ public class BookingSpaceService {
         if (request.expectedTotal() != null && request.expectedTotal().signum() < 0) throw new ValidationException("Le total attendu ne peut pas être négatif.", "expectedTotal");
     }
 
-    private SpaceRate findSpaceRate(Space space, LocalDate eventDate, int guestsCount) {
+    SpaceRate findSpaceRate(Space space, LocalDate eventDate, int guestsCount) {
         List<SpaceRate> matches = spaceRateRepository.findApplicableBySpace(space.getIdSpace(), eventDate).stream()
                 .filter(rate -> (rate.getMinPerson() == null || guestsCount >= rate.getMinPerson())
                         && (rate.getMaxPerson() == null || guestsCount <= rate.getMaxPerson()))
@@ -628,14 +628,14 @@ public class BookingSpaceService {
                 "Aucun palier de tarif applicable pour cet espace, cette date et ce nombre d'invités.", "space.guestsCount"));
     }
 
-    private int quantityForSpaceRate(SpaceRate rate, int guestsCount) {
+    int quantityForSpaceRate(SpaceRate rate, int guestsCount) {
         String unit = rate.getUnit().getName().trim().toLowerCase(Locale.ROOT);
         if (unit.equals("forfait")) return 1;
         if (unit.equals("par personne")) return guestsCount;
         throw new UnprocessableEntityException("L'unité " + rate.getUnit().getName() + " n'est pas prise en charge pour la location d'espace.");
     }
 
-    private List<BanquetRate> resolveBanquetRates(List<BookingSpaceRequest.BanquetItem> items, LocalDate eventDate, int guestsCount) {
+    List<BanquetRate> resolveBanquetRates(List<BookingSpaceRequest.BanquetItem> items, LocalDate eventDate, int guestsCount) {
         if (items == null) return List.of();
         List<BanquetRate> resolved = new ArrayList<>();
         for (BookingSpaceRequest.BanquetItem item : items) {

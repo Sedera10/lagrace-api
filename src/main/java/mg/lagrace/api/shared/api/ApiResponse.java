@@ -12,6 +12,7 @@ public class ApiResponse<T> {
     private String message;
     private ConflictPeriod conflict;
     private java.math.BigDecimal newTotal;
+    private Object details;
     private Long timestamp;
 
     public ApiResponse() {
@@ -73,6 +74,9 @@ public class ApiResponse<T> {
     public void setConflict(ConflictPeriod conflict) { this.conflict = conflict; }
     public java.math.BigDecimal getNewTotal() { return newTotal; }
     public void setNewTotal(java.math.BigDecimal newTotal) { this.newTotal = newTotal; }
+    /** Détails facultatifs d'une erreur (ex. liste des champs fautifs). Absent du JSON si nul. */
+    public Object getDetails() { return details; }
+    public void setDetails(Object details) { this.details = details; }
 
     public String getMessage() { return message; }
     public void setMessage(String message) { this.message = message; }

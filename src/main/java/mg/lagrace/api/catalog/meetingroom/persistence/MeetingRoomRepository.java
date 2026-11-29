@@ -6,13 +6,20 @@ import mg.lagrace.api.catalog.room.Room;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 
 import mg.lagrace.api.catalog.meetingroom.MeetingRoom;
 
 public interface MeetingRoomRepository extends JpaRepository<MeetingRoom, Long> {
     List<MeetingRoom> findAllByOrderByIdMeetingRoomAsc();
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT room FROM MeetingRoom room WHERE room.idMeetingRoom = :roomId")
+    Optional<MeetingRoom> findForBooking(@Param("roomId") Long roomId);
 
     @Query("""
         SELECT room FROM MeetingRoom room

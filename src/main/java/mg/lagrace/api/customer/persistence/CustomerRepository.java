@@ -14,6 +14,24 @@ import org.springframework.data.repository.query.Param;
 import mg.lagrace.api.customer.Customer;
 
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
+	@Query(value = """
+		SELECT customer.* FROM customer
+		WHERE customer.is_active = true AND customer.merged_into_id IS NULL
+			AND LOWER(TRIM(COALESCE(customer.email, ''))) = :email
+			AND EXISTS (
+				SELECT 1 FROM booking b
+				WHERE b.customer_id = customer.id_customer
+					AND (
+						EXISTS (SELECT 1 FROM booking_room br WHERE br.booking_id = b.id_booking)
+						OR EXISTS (SELECT 1 FROM booking_pool bp WHERE bp.booking_id = b.id_booking)
+						OR EXISTS (SELECT 1 FROM booking_meeting_room bmr WHERE bmr.booking_id = b.id_booking)
+						OR EXISTS (SELECT 1 FROM booking_space bs WHERE bs.booking_id = b.id_booking)
+					)
+			)
+		ORDER BY customer.id_customer
+		""", nativeQuery = true)
+	List<Customer> findClientAuthCandidates(@Param("email") String email);
+
 	Optional<Customer> findByDocument_IdDocumentAndIdentificationNumber(
 			Long documentId, String identificationNumber);
 

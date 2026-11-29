@@ -7,13 +7,20 @@ import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 
 import mg.lagrace.api.catalog.room.Room;
 
 public interface RoomRepository extends JpaRepository<Room,Long> {
     boolean existsByRefRoom(String refRoom);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT room FROM Room room WHERE room.idRoom = :roomId")
+    Optional<Room> findForBooking(@Param("roomId") Long roomId);
 
     default List<Long> findAvailableRoomIds(LocalDate checkIn, LocalDate checkOut) {
         return findAvailableRoomIds(checkIn, checkOut, null);

@@ -631,7 +631,7 @@ public class BookingRoomService {
                 line.active(), line == main)).toList();
     }
 
-    private void validateRequest(BookingRoomRequest req) {
+    void validateRequest(BookingRoomRequest req) {
         if (req == null) throw new ValidationException("Les données de réservation sont obligatoires.");
         if ((req.customerId() == null) == (req.newCustomer() == null)) {
             throw new ValidationException("Indiquez exactement un client existant ou un nouveau client.");
@@ -673,7 +673,7 @@ public class BookingRoomService {
     }
 
     Room validateRoomForBooking(Long roomId, LocalDate checkIn, LocalDate checkOut) {
-        Room chambre = roomRepo.findById(roomId)
+        Room chambre = roomRepo.findForBooking(roomId)
                 .orElseThrow(() -> new ResourceNotFoundException("Chambre id:" + roomId + " introuvable !"));
         if (Boolean.TRUE.equals(chambre.getIsDeleted())) {
             throw new UnprocessableEntityException("La chambre " + chambre.getRefRoom() + " n'est pas réservable.");

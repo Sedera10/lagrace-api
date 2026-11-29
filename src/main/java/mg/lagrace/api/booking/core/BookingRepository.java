@@ -15,6 +15,7 @@ import jakarta.persistence.LockModeType;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
     boolean existsByRef(String ref);
+    long countByStatus_Code(String code);
     Optional<Booking> findByRef(String ref);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.idBooking = :id")

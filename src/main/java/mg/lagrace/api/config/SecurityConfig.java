@@ -1,6 +1,7 @@
 package mg.lagrace.api.config;
 
 import mg.lagrace.api.jwt.JwtAuthenticationFilter;
+import mg.lagrace.api.clientauth.web.ClientSessionFilter;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -20,22 +21,32 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.beans.factory.annotation.Value;
 
 
 @Configuration
 public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthFilter;
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter) {
+    private final String allowedOrigins;
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter,
+            @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:5174,http://localhost:3000}") String allowedOrigins) {
         this.jwtAuthFilter = jwtAuthFilter;
+        this.allowedOrigins = allowedOrigins;
     }
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http)
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, ClientSessionFilter clientSessionFilter)
             throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/**").permitAll()
+                        .requestMatchers("/client/auth/request-code", "/client/auth/verify-code", "/client/auth/logout").permitAll()
+                        .requestMatchers("/client/auth/session", "/client/me", "/client/bookings", "/client/bookings/**", "/client/folios/**").hasRole("CLIENT")
+                        .requestMatchers("/public/**").permitAll()
+                        // Appels serveur à serveur (Next.js) : la clé X-Internal-Key est vérifiée par le contrôleur.
+                        .requestMatchers("/internal/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                     .authenticationEntryPoint(authenticationEntryPoint())
@@ -43,8 +54,16 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(jwtAuthFilter,
-                        UsernamePasswordAuthenticationFilter.class);
+                        UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(clientSessionFilter, JwtAuthenticationFilter.class);
         return http.build();
+    }
+
+    @Bean
+    public FilterRegistrationBean<ClientSessionFilter> clientSessionFilterRegistration(ClientSessionFilter filter) {
+        FilterRegistrationBean<ClientSessionFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     // =======
@@ -96,14 +115,17 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowCredentials(true);
-        config.setAllowedOrigins(List.of("http://localhost:5173","http://localhost:5174")); // ton frontend Vue
+        config.setAllowedOrigins(List.of(allowedOrigins.split("\\s*,\\s*")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS","PATCH"));
         config.setAllowedHeaders(List.of("*"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
 
-        return source;
+        // Aucun en-tête CORS pour /internal/** : un navigateur n'a aucune raison d'appeler ces routes.
+        return request -> request.getRequestURI().startsWith(request.getContextPath() + "/internal/")
+                ? null
+                : source.getCorsConfiguration(request);
     }
     @Bean
     public AuthenticationManager

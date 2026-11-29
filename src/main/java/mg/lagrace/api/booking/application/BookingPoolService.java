@@ -228,7 +228,7 @@ public class BookingPoolService {
         LocalDate today = LocalDate.now(clock.withZone(MADAGASCAR));
         if (rateDate.isBefore(today)) throw new ValidationException("La date de début ne peut pas être dans le passé.", "pool.startsAt");
 
-        Pool pool = poolRepository.findById(item.poolId())
+        Pool pool = poolRepository.findForBooking(item.poolId())
                 .orElseThrow(() -> new ResourceNotFoundException("Piscine introuvable avec l'id : " + item.poolId()));
         PoolService service = poolServiceRepository.findById(item.poolServiceId())
                 .orElseThrow(() -> new ResourceNotFoundException("Formule piscine introuvable avec l'id : " + item.poolServiceId()));
@@ -325,7 +325,7 @@ public class BookingPoolService {
         return bookingDetails.get(booking.getIdBooking());
     }
 
-    private PoolRate resolveRate(Long rateId, Pool pool, PoolService service, LocalDate date, String field) {
+    PoolRate resolveRate(Long rateId, Pool pool, PoolService service, LocalDate date, String field) {
         List<PoolRate> applicableRates = poolRateRepository.findApplicableByPoolAndService(
                 pool.getIdPool(), service.getIdService(), date);
         if (applicableRates.isEmpty())
@@ -344,7 +344,7 @@ public class BookingPoolService {
         return rate;
     }
 
-    private int quantityFor(PoolRate rate, int requested, Integer guests, OffsetDateTime startsAt,
+    int quantityFor(PoolRate rate, int requested, Integer guests, OffsetDateTime startsAt,
             OffsetDateTime endsAt, boolean exclusive) {
         String unit = rate.getUnit() == null || rate.getUnit().getName() == null
                 ? "" : rate.getUnit().getName().trim().toLowerCase(Locale.ROOT);
@@ -372,7 +372,7 @@ public class BookingPoolService {
         return total;
     }
 
-    private void validateRequest(BookingPoolRequest request) {
+    void validateRequest(BookingPoolRequest request) {
         if (request == null || (request.customerId() == null) == (request.newCustomer() == null))
             throw new ValidationException("Indiquez exactement un client existant ou un nouveau client.");
         if (request.pool() == null || request.pool().poolId() == null || request.pool().poolServiceId() == null
@@ -380,7 +380,7 @@ public class BookingPoolService {
             throw new ValidationException("Au moins une ligne de formule piscine est requise.");
     }
 
-    private void checkAvailability(Pool pool, OffsetDateTime startsAt, OffsetDateTime endsAt,
+    void checkAvailability(Pool pool, OffsetDateTime startsAt, OffsetDateTime endsAt,
             boolean privatePool, LocalDate date) {
         boolean hasHour = !startsAt.toInstant().atZone(MADAGASCAR).toLocalTime().equals(java.time.LocalTime.MIDNIGHT);
         OffsetDateTime from = privatePool || hasHour ? startsAt : date.atStartOfDay(MADAGASCAR).toOffsetDateTime();
@@ -407,7 +407,7 @@ public class BookingPoolService {
         throw new ConflictException("POOL_PRIVATIZED", "La piscine est privatisée de " + fromTime + " à " + toTime + ".", "pool.startsAt", null);
     }
 
-    private void validateSlot(boolean exclusive, OffsetDateTime startsAt, OffsetDateTime endsAt) {
+    void validateSlot(boolean exclusive, OffsetDateTime startsAt, OffsetDateTime endsAt) {
         if (exclusive && (endsAt == null || !endsAt.isAfter(startsAt)))
             throw new ValidationException("Une formule exclusive exige une fin après le début.");
         if (!exclusive && endsAt != null)

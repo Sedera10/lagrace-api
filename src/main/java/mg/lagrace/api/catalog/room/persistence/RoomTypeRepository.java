@@ -12,7 +12,7 @@ import java.util.List;
 
 public interface RoomTypeRepository extends JpaRepository<RoomType, Long> {
     @Override
-    @EntityGraph(attributePaths = "category")
+    @EntityGraph(attributePaths = {"category", "equipments", "equipments.equipment"})
     List<RoomType> findAll();
 
     boolean existsByName(String name);

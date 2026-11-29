@@ -171,27 +171,7 @@ public class BookingMeetingRoomService {
             String key = item.meetingRoomId() + ":" + item.serviceDate();
             if (!uniqueLines.add(key))
                 throw new ValidationException("Cette salle est déjà ajoutée pour cette date.", field + ".meetingRoomId");
-            if (item.serviceDate().isBefore(LocalDate.now(clock)))
-                throw new ValidationException("La date de service ne peut pas être dans le passé.", field + ".serviceDate");
-            MeetingRoom room = meetingRoomRepository.findById(item.meetingRoomId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Salle de réunion introuvable."));
-            MeetingRoomService service = meetingRoomServiceRepository.findById(item.serviceId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Formule de salle de réunion introuvable."));
-            if (room.getCapacity() != null && item.guestsCount() != null && item.guestsCount() > room.getCapacity())
-                throw new UnprocessableEntityException("VALIDATION", "La capacité de la salle " + room.getName() + " est insuffisante.", field + ".guestsCount");
-            if (bookingMeetingRoomRepository.existsActiveBookingForRoomAndDate(room.getIdMeetingRoom(), item.serviceDate()))
-                throw new ConflictException("MEETING_ROOM_UNAVAILABLE",
-                        "La salle " + room.getName() + " est déjà réservée le " + item.serviceDate() + ".",
-                        field + ".meetingRoomId", null);
-            List<MeetingRoomRate> rates = meetingRoomRateRepository.findApplicableForBooking(
-                    room.getIdMeetingRoom(), service.getIdService(), item.serviceDate());
-            if (rates.isEmpty())
-                throw new UnprocessableEntityException("NO_TARIFF", "Aucun tarif applicable pour " + room.getName() + " le " + item.serviceDate() + ".", field + ".serviceId");
-            MeetingRoomRate rate = selectRate(rates);
-            if (rate == null)
-                throw new UnprocessableEntityException("NO_TARIFF", "Aucun tarif unique applicable pour " + room.getName() + ".", field + ".serviceId");
-            int quantity = quantityFor(rate, item.guestsCount(), field + ".guestsCount");
-            resolvedLines.add(new ResolvedMeetingLine(item, room, service, rate, quantity));
+            resolvedLines.add(resolveWebsiteBookingLine(item, field));
         }
 
         Customer customer = common.handleCustomer(request.customerId(), request.newCustomer());
@@ -241,7 +221,7 @@ public class BookingMeetingRoomService {
         return total;
     }
 
-    private MeetingRoomRate selectRate(List<MeetingRoomRate> rates) {
+    MeetingRoomRate selectRate(List<MeetingRoomRate> rates) {
         MeetingRoomRate packageRate = rates.stream().filter(rate -> rate.getUnit() != null
                 && "forfait".equalsIgnoreCase(rate.getUnit().getName())).findFirst().orElse(null);
         if (packageRate != null) return packageRate;
@@ -250,7 +230,7 @@ public class BookingMeetingRoomService {
         return dayRate != null ? dayRate : rates.size() == 1 ? rates.get(0) : null;
     }
 
-    private int quantityFor(MeetingRoomRate rate, Integer guests, String field) {
+    int quantityFor(MeetingRoomRate rate, Integer guests, String field) {
         String unit = rate.getUnit() == null || rate.getUnit().getName() == null
                 ? "" : rate.getUnit().getName().trim();
         if ("forfait".equalsIgnoreCase(unit) || "jour".equalsIgnoreCase(unit)) return 1;
@@ -262,10 +242,34 @@ public class BookingMeetingRoomService {
         return 1;
     }
 
-    private record ResolvedMeetingLine(BookingMeetingRoomRequest.MeetingRoomItem item,
+    record ResolvedMeetingLine(BookingMeetingRoomRequest.MeetingRoomItem item,
             MeetingRoom room, MeetingRoomService service, MeetingRoomRate rate, int quantity) {}
 
-    private void validateRequest(BookingMeetingRoomRequest request) {
+    ResolvedMeetingLine resolveWebsiteBookingLine(BookingMeetingRoomRequest.MeetingRoomItem item, String field) {
+        if (item.serviceDate().isBefore(LocalDate.now(clock)))
+            throw new ValidationException("La date de service ne peut pas être dans le passé.", field + ".serviceDate");
+        MeetingRoom room = meetingRoomRepository.findForBooking(item.meetingRoomId())
+                .orElseThrow(() -> new ResourceNotFoundException("Salle de réunion introuvable."));
+        MeetingRoomService service = meetingRoomServiceRepository.findById(item.serviceId())
+                .orElseThrow(() -> new ResourceNotFoundException("Formule de salle de réunion introuvable."));
+        if (room.getCapacity() != null && item.guestsCount() != null && item.guestsCount() > room.getCapacity())
+            throw new UnprocessableEntityException("VALIDATION", "La capacité de la salle " + room.getName() + " est insuffisante.", field + ".guestsCount");
+        if (bookingMeetingRoomRepository.existsActiveBookingForRoomAndDate(room.getIdMeetingRoom(), item.serviceDate()))
+            throw new ConflictException("MEETING_ROOM_UNAVAILABLE",
+                    "La salle " + room.getName() + " est déjà réservée le " + item.serviceDate() + ".",
+                    field + ".meetingRoomId", null);
+        List<MeetingRoomRate> rates = meetingRoomRateRepository.findApplicableForBooking(
+                room.getIdMeetingRoom(), service.getIdService(), item.serviceDate());
+        if (rates.isEmpty())
+            throw new UnprocessableEntityException("NO_TARIFF", "Aucun tarif applicable pour " + room.getName() + " le " + item.serviceDate() + ".", field + ".serviceId");
+        MeetingRoomRate rate = selectRate(rates);
+        if (rate == null)
+            throw new UnprocessableEntityException("NO_TARIFF", "Aucun tarif unique applicable pour " + room.getName() + ".", field + ".serviceId");
+        int quantity = quantityFor(rate, item.guestsCount(), field + ".guestsCount");
+        return new ResolvedMeetingLine(item, room, service, rate, quantity);
+    }
+
+    void validateRequest(BookingMeetingRoomRequest request) {
         if (request == null || (request.customerId() == null) == (request.newCustomer() == null))
             throw new ValidationException("Indiquez exactement un client existant ou un nouveau client.");
         if (request.meetingRooms() == null || request.meetingRooms().isEmpty())
