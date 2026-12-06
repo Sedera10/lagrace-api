@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import mg.lagrace.api.jwt.JwtUtil;
 import mg.lagrace.api.auth.application.AuthService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.shared.api.ApiResponse;
 import mg.lagrace.api.auth.dto.LoginRequest;
 import mg.lagrace.api.auth.dto.LoginResponse;
@@ -25,18 +26,22 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
     private final AuthService authService;
+    private final PermissionService permissionService;
 
-    public AuthController(AuthenticationManager authenticationManager,JwtUtil jwtUtil, AuthService authService) {
+    public AuthController(AuthenticationManager authenticationManager, JwtUtil jwtUtil, AuthService authService,
+            PermissionService permissionService) {
         this.authenticationManager = authenticationManager;
         this.jwtUtil = jwtUtil;
         this.authService = authService;
+        this.permissionService = permissionService;
     }
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@RequestBody LoginRequest request) {
         try {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(request.username(), request.password()));
-            String token = jwtUtil.generateToken(authentication.getName());
+                var permissions = permissionService.permissionsFor(authentication.getName());
+                String token = jwtUtil.generateToken(authentication.getName(), permissions);
                 var user = authService.getUserResponse(authentication.getName());
 
                 return ResponseEntity.ok(ApiResponse.success(

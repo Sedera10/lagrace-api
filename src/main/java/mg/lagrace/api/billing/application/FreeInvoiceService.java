@@ -58,7 +58,7 @@ import mg.lagrace.api.auth.persistence.UserRepository;
 
 @Service
 public class FreeInvoiceService {
-    @Autowired private mg.lagrace.api.auth.application.BookingPermissionService permissions;
+    @Autowired private mg.lagrace.api.auth.application.PermissionService permissions;
     private static final Set<String> SERVICE_CODES = Set.of(
             "ROOM", "SPACE", "MEETING_ROOM", "POOL", "RESTAURANT", "EXTRA", "OTHER");
 

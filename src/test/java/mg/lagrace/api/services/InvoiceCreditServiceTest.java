@@ -4,6 +4,7 @@ import mg.lagrace.api.reference.HotelSettings;
 
 import mg.lagrace.api.billing.application.BillingReadService;
 import mg.lagrace.api.billing.application.InvoiceCreditService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.application.BookingChangeLogger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,6 +62,7 @@ class InvoiceCreditServiceTest {
     void setUp() {
         service = new InvoiceCreditService(invoices, lines, statuses, summaries, settings, users, changes,
                 billingRead, Clock.fixed(Instant.parse("2026-11-11T09:00:00Z"), ZoneId.of("Indian/Antananarivo")));
+        ReflectionTestUtils.setField(service, "permissions", new PermissionService(users));
     }
 
     @Test
@@ -116,7 +118,8 @@ class InvoiceCreditServiceTest {
         when(billingRead.invoiceDetail(88L)).thenReturn(response);
 
         var authentication = new UsernamePasswordAuthenticationToken("manager", "",
-                List.of(new SimpleGrantedAuthority("ROLE_Responsable")));
+            List.of(new SimpleGrantedAuthority("ROLE_Responsable"),
+                new SimpleGrantedAuthority("PERM_INVOICE_ISSUE")));
         var result = service.credit(12L, new CreditNoteRequest(List.of(101L), "Service annulé", new BigDecimal("60.00")), authentication);
 
         assertEquals(new BigDecimal("60.00"), result.refundSuggested());

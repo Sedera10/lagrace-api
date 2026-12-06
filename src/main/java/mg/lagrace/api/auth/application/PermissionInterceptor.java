@@ -10,9 +10,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 @Component
 public class PermissionInterceptor implements HandlerInterceptor {
-    private final BookingPermissionService permissions;
+    private final PermissionService permissions;
 
-    public PermissionInterceptor(BookingPermissionService permissions) { this.permissions = permissions; }
+    public PermissionInterceptor(PermissionService permissions) { this.permissions = permissions; }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {

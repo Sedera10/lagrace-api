@@ -5,6 +5,7 @@ import mg.lagrace.api.payment.Payment;
 
 import mg.lagrace.api.billing.application.BillingReadService;
 import mg.lagrace.api.billing.application.FreeInvoiceService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.application.BookingChangeLogger;
 import mg.lagrace.api.booking.application.BookingStatusService;
 
@@ -95,6 +96,7 @@ class FreeInvoiceServiceTest {
                 invoices, invoiceLines, invoiceStatuses, settings, payments, paymentKinds, paymentMethods,
                 statusService, changeLogger, billingRead, documents, nationalities,
                 Clock.fixed(Instant.parse("2026-11-11T09:00:00Z"), ZoneId.of("Indian/Antananarivo")));
+        ReflectionTestUtils.setField(service, "permissions", new PermissionService(users));
         ReflectionTestUtils.setField(service, "walkInCustomerId", 1L);
         ReflectionTestUtils.setField(service, "maxOtherAmount", new BigDecimal("500000.00"));
     }
@@ -148,8 +150,7 @@ class FreeInvoiceServiceTest {
                 "Petit-déjeuner", java.time.LocalDate.of(2026, 11, 11), java.time.LocalDate.of(2026, 11, 12),
                 List.of(new FreeInvoiceRequest.Line("OTHER", "Petit-déjeuner", new BigDecimal("1.00"), new BigDecimal("120.00"))),
                 BigDecimal.ZERO, new FreeInvoiceRequest.Payment("PAID", 3L, null), "Test facture libre", new BigDecimal("120.00"));
-        var authentication = new UsernamePasswordAuthenticationToken("reception", "",
-                List.of(new SimpleGrantedAuthority("ROLE_Receptionniste")));
+        var authentication = authorizedReception();
 
         InvoiceDetailResponse result = service.issue(request, authentication);
 
@@ -184,8 +185,7 @@ class FreeInvoiceServiceTest {
                 null, null, null,
                 List.of(new FreeInvoiceRequest.Line("ROOM", "Chambre double", new BigDecimal("2.00"), new BigDecimal("120.00"))),
                 BigDecimal.ZERO, new FreeInvoiceRequest.Payment("UNPAID", null, null), null, new BigDecimal("240.00"));
-        var authentication = new UsernamePasswordAuthenticationToken("reception", "",
-                List.of(new SimpleGrantedAuthority("ROLE_Receptionniste")));
+        var authentication = authorizedReception();
 
         assertThrows(ValidationException.class, () -> service.preview(request, authentication));
     }
@@ -201,8 +201,7 @@ class FreeInvoiceServiceTest {
                 null, null, null,
                 List.of(new FreeInvoiceRequest.Line("OTHER", "Service", BigDecimal.ONE, new BigDecimal("100.00"))),
                 BigDecimal.ZERO, new FreeInvoiceRequest.Payment("UNPAID", null, null), null, new BigDecimal("100.00"));
-        var authentication = new UsernamePasswordAuthenticationToken("reception", "",
-                List.of(new SimpleGrantedAuthority("ROLE_Receptionniste")));
+        var authentication = authorizedReception();
 
         InvoiceDetailResponse response = service.preview(request, authentication);
 
@@ -211,4 +210,13 @@ class FreeInvoiceServiceTest {
         verify(customers, never()).saveAndFlush(any());
         verify(bookings, never()).saveAndFlush(any());
     }
+
+        private UsernamePasswordAuthenticationToken authorizedReception() {
+                return new UsernamePasswordAuthenticationToken("reception", "", List.of(
+                                new SimpleGrantedAuthority("ROLE_Receptionniste"),
+                                new SimpleGrantedAuthority("PERM_INVOICE_ISSUE"),
+                                new SimpleGrantedAuthority("PERM_CATALOG_MANAGE"),
+                                new SimpleGrantedAuthority("PERM_OTHER_DISCOUNT"),
+                                new SimpleGrantedAuthority("PERM_PAYMENT_COLLECT")));
+        }
 }

@@ -36,17 +36,20 @@ public class MailService {
     private final String senderName;
     private final String activationSubject;
     private final String clientAuthSubject;
+    private final String logoUrl;
 
     public MailService(ObjectProvider<JavaMailSender> mailSenders,
             @Value("${app.mail.from}") String senderAddress,
             @Value("${app.mail.from-name}") String senderName,
             @Value("${app.mail.activation-subject}") String activationSubject,
-            @Value("${app.mail.client-auth-subject}") String clientAuthSubject) {
+            @Value("${app.mail.client-auth-subject}") String clientAuthSubject,
+            @Value("${app.mail.logo-url:}") String logoUrl) {
         this.mailSenders = mailSenders;
         this.senderAddress = senderAddress;
         this.senderName = fixEncoding(senderName).trim();
         this.activationSubject = fixEncoding(activationSubject);
         this.clientAuthSubject = fixEncoding(clientAuthSubject);
+        this.logoUrl = logoUrl == null ? "" : logoUrl.trim();
     }
 
     /**
@@ -79,6 +82,24 @@ public class MailService {
         sender().send(message);
     }
 
+    /** Alerte interne : un visiteur a écrit via le formulaire de contact. « Répondre » écrit au visiteur. */
+    public void sendContactNotification(String recipient, String subject, String content, String replyTo) {
+        validate(recipient, subject, content);
+        JavaMailSender sender = sender();
+        MimeMessage message = sender.createMimeMessage();
+        try {
+            MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
+            helper.setFrom(senderAddress, senderName);
+            helper.setTo(recipient.trim());
+            if (replyTo != null && !replyTo.isBlank()) helper.setReplyTo(replyTo.trim());
+            helper.setSubject(subject.trim());
+            helper.setText(content, false);
+        } catch (MessagingException | IOException exception) {
+            throw new MailPreparationException("Impossible de préparer l'e-mail.", exception);
+        }
+        sender.send(message);
+    }
+
     public void sendActivationCode(String recipient, String code) {
         requireSixDigits(code, "Le code d'activation doit contenir exactement six chiffres.");
         String intro = "Bienvenue ! Pour finaliser l'activation de votre compte La Grâce, "
@@ -100,7 +121,11 @@ public class MailService {
     private void sendCodeEmail(String recipient, String subject, String title, String intro, String code,
             String validityHtml) {
         validate(recipient, subject, code);
+        // Logo distant si une URL publique est configurée : aucune pièce jointe, donc pas de badge « inline »
+        // dans Gmail. Sinon (développement local), le logo est incorporé au message (cid:).
+        boolean remoteLogo = !logoUrl.isEmpty();
         String html = render(Map.of(
+                "LOGO_SRC", HtmlUtils.htmlEscape(remoteLogo ? logoUrl : "cid:" + LOGO_CID),
                 "TITLE", HtmlUtils.htmlEscape(title),
                 "PREHEADER", HtmlUtils.htmlEscape("Votre code : " + code),
                 "INTRO", HtmlUtils.htmlEscape(intro),
@@ -120,7 +145,7 @@ public class MailService {
             helper.setTo(recipient.trim());
             helper.setSubject(subject.trim());
             helper.setText(text, html);
-            helper.addInline(LOGO_CID, LOGO, "image/png");
+            if (!remoteLogo) helper.addInline(LOGO_CID, LOGO, "image/png");
         } catch (MessagingException | IOException exception) {
             throw new MailPreparationException("Impossible de préparer l'e-mail.", exception);
         }

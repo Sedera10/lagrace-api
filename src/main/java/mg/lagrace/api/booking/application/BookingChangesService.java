@@ -1,15 +1,5 @@
 package mg.lagrace.api.booking.application;
 
-import mg.lagrace.api.catalog.meetingroom.MeetingRoom;
-import mg.lagrace.api.catalog.pool.Pool;
-import mg.lagrace.api.catalog.room.Room;
-import mg.lagrace.api.catalog.space.Space;
-
-import mg.lagrace.api.booking.meetingroom.persistence.BookingMeetingRoomRepository;
-import mg.lagrace.api.booking.pool.persistence.BookingPoolRepository;
-import mg.lagrace.api.catalog.room.dto.room.RoomRequest;
-import mg.lagrace.api.catalog.space.dto.space.SpaceRequest;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -25,12 +15,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 import org.springframework.security.core.Authentication;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import mg.lagrace.api.booking.dto.BookingChargeCreateRequest;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.charge.BookingCharge;
 import mg.lagrace.api.booking.core.Booking;
 import mg.lagrace.api.booking.core.BookingRepository;
@@ -68,7 +57,7 @@ import mg.lagrace.api.catalog.space.persistence.BanquetRateRepository;
 
 @Service
 public class BookingChangesService {
-    @Autowired private BookingPermissionService permissions;
+    private final PermissionService permissions;
     @PersistenceContext
     private EntityManager entityManager;
     private final ObjectMapper mapper;
@@ -92,17 +81,18 @@ public class BookingChangesService {
     private final BookingDetailService details;
     private final BookingChangeLogger logger;
 
-    public BookingChangesService(BookingRepository bookings, BookingRoomRepository rooms,
-            BookingSpaceRepository spaces, mg.lagrace.api.booking.pool.persistence.BookingPoolRepository pools, mg.lagrace.api.booking.meetingroom.persistence.BookingMeetingRoomRepository meetingRooms, BookingChargeRepository charges, BookingOtherRepository others, BookingBalanceRepository balances,
-            BookingUpdateService bookingUpdates, BookingRoomService roomUpdates, BookingSpaceService spaceUpdates,
-            BookingPoolService poolUpdates, BookingMeetingRoomService meetingRoomUpdates, BookingChargeService chargeUpdates, AdditionalServiceRepository additionalServices,
-            BanquetRateRepository banquetRates, BookingOtherService otherUpdates, BookingDetailService details,
-            BookingChangeLogger logger, ObjectMapper mapper) {
+    public BookingChangesService(BookingRepository bookings, BookingRoomRepository rooms, 
+BookingSpaceRepository spaces, mg.lagrace.api.booking.pool.persistence.BookingPoolRepository pools, mg.lagrace.api.booking.meetingroom.persistence.BookingMeetingRoomRepository meetingRooms, BookingChargeRepository charges, BookingOtherRepository others, BookingBalanceRepository balances, 
+BookingUpdateService bookingUpdates, BookingRoomService roomUpdates, BookingSpaceService spaceUpdates, 
+BookingPoolService poolUpdates, BookingMeetingRoomService meetingRoomUpdates, BookingChargeService chargeUpdates, AdditionalServiceRepository additionalServices, 
+BanquetRateRepository banquetRates, BookingOtherService otherUpdates, BookingDetailService details, 
+BookingChangeLogger logger, ObjectMapper mapper, PermissionService permissions) {
         this.bookings = bookings; this.rooms = rooms; this.spaces = spaces; this.pools = pools; this.meetingRooms = meetingRooms; this.charges = charges; this.others = others;
         this.balances = balances; this.bookingUpdates = bookingUpdates; this.roomUpdates = roomUpdates;
         this.spaceUpdates = spaceUpdates; this.poolUpdates = poolUpdates; this.meetingRoomUpdates = meetingRoomUpdates; this.chargeUpdates = chargeUpdates; this.additionalServices = additionalServices;
         this.banquetRates = banquetRates; this.otherUpdates = otherUpdates; this.details = details; this.logger = logger;
         this.mapper = mapper;
+        this.permissions = permissions;
     }
 
     @Transactional

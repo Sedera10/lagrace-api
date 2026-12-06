@@ -21,7 +21,7 @@ import mg.lagrace.api.catalog.space.persistence.BanquetMenuTypeRepository;
 import mg.lagrace.api.catalog.space.persistence.BanquetRateRepository;
 
 import mg.lagrace.api.auth.User;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.charge.BookingCharge;
 import mg.lagrace.api.booking.core.Booking;
 import mg.lagrace.api.booking.core.BookingLineStatus;
@@ -78,7 +78,7 @@ import java.util.UUID;
 
 @Service
 public class BookingSpaceService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
     private static final ZoneId MADAGASCAR = ZoneId.of("Indian/Antananarivo");
     private static final String SPACE_SCOPE = "SPACE";
 

@@ -297,6 +297,9 @@ public class ClientAuthService {
     private static String failureCause(Throwable exception) {
         Throwable root = exception;
         while (root.getCause() != null && root.getCause() != root) root = root.getCause();
-        return root.getClass().getSimpleName();
+        String message = root.getMessage();
+        if (message == null || message.isBlank()) return root.getClass().getSimpleName();
+        String oneLine = message.replaceAll("\\s+", " ").trim();
+        return root.getClass().getSimpleName() + ": " + (oneLine.length() > 200 ? oneLine.substring(0, 200) : oneLine);
     }
 }

@@ -18,12 +18,11 @@ import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.charge.BookingCharge;
 import mg.lagrace.api.booking.core.Booking;
 import mg.lagrace.api.booking.core.BookingLineStatus;
@@ -52,7 +51,7 @@ import mg.lagrace.api.reference.Unit;
 
 @Service
 public class BookingDetailService {
-    @Autowired private BookingPermissionService permissions;
+    private final PermissionService permissions;
     private final BookingRepository bookings; private final BookingBalanceRepository balances;
     private final BookingLineViewRepository lines; private final BookingChargeRepository charges;
     private final BookingOtherRepository others; private final PaymentRepository payments;
@@ -68,19 +67,14 @@ public class BookingDetailService {
         private final BookingMeetingRoomRepository bookingMeetingRooms;
         private final BookingInvoicingService invoicing;
 
-    public BookingDetailService(BookingRepository bookings, BookingBalanceRepository balances,
-            BookingLineViewRepository lines, BookingChargeRepository charges, BookingOtherRepository others,
-                        PaymentRepository payments, BookingStatusHistoryRepository history, BookingLineStatusRepository lineStatuses,
-                        RoomRepository rooms, PoolRepository pools, MeetingRoomRepository meetingRooms, SpaceRepository spaces,
-                        BookingSpaceRepository bookingSpaces, AdditionalServiceRepository additionalServices,
-                        BookingPoolRepository bookingPools, BookingMeetingRoomRepository bookingMeetingRooms,
-                        BookingInvoicingService invoicing) {
+    public BookingDetailService(BookingRepository bookings, BookingBalanceRepository balances, BookingLineViewRepository lines, BookingChargeRepository charges, BookingOtherRepository others, PaymentRepository payments, BookingStatusHistoryRepository history, BookingLineStatusRepository lineStatuses, RoomRepository rooms, PoolRepository pools, MeetingRoomRepository meetingRooms, SpaceRepository spaces, BookingSpaceRepository bookingSpaces, AdditionalServiceRepository additionalServices, BookingPoolRepository bookingPools, BookingMeetingRoomRepository bookingMeetingRooms, BookingInvoicingService invoicing, PermissionService permissions) {
         this.bookings = bookings; this.balances = balances; this.lines = lines; this.charges = charges;
                 this.others = others; this.payments = payments; this.history = history; this.lineStatuses = lineStatuses;
                 this.rooms = rooms; this.pools = pools; this.meetingRooms = meetingRooms; this.spaces = spaces;
                 this.bookingSpaces = bookingSpaces; this.additionalServices = additionalServices;
         this.bookingPools = bookingPools; this.bookingMeetingRooms = bookingMeetingRooms;
         this.invoicing = invoicing;
+        this.permissions = permissions;
     }
 
     @Transactional(readOnly = true)

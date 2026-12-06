@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import mg.lagrace.api.booking.dto.BookingDetailResponse;
 import mg.lagrace.api.auth.User;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.charge.BookingCharge;
 import mg.lagrace.api.booking.core.Booking;
 import mg.lagrace.api.booking.core.BookingRepository;
@@ -47,7 +47,7 @@ import mg.lagrace.api.auth.persistence.UserRepository;
 
 @Service
 public class BookingPaymentService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
     private static final Set<String> PAYMENT_STATUSES = Set.of("PENDING", "CONFIRMED", "IN_PROGRESS");
         private static final Set<String> REFUND_STATUSES = Set.of("PENDING", "CONFIRMED", "IN_PROGRESS", "CANCELED", "CLOSED");
 

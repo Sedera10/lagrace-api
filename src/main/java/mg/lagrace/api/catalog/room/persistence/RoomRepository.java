@@ -1,8 +1,5 @@
 package mg.lagrace.api.catalog.room.persistence;
 
-import mg.lagrace.api.booking.core.Booking;
-import mg.lagrace.api.booking.room.BookingRoom;
-
 import java.time.LocalDate;
 import java.util.List;
 

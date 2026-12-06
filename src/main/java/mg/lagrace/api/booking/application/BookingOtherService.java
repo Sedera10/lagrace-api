@@ -21,14 +21,14 @@ import mg.lagrace.api.exceptions.ConflictException;
 import mg.lagrace.api.exceptions.ResourceNotFoundException;
 import mg.lagrace.api.exceptions.ValidationException;
 import mg.lagrace.api.auth.User;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.charge.BookingOther;
 import mg.lagrace.api.booking.charge.persistence.BookingOtherRepository;
 import mg.lagrace.api.auth.persistence.UserRepository;
 
 @Service
 public class BookingOtherService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
     private final BookingOtherRepository repository;
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;

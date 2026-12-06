@@ -22,7 +22,7 @@ import org.springframework.security.core.Authentication;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import mg.lagrace.api.auth.User;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.core.Booking;
 import mg.lagrace.api.booking.core.BookingLineStatus;
 import mg.lagrace.api.booking.core.BookingRepository;
@@ -53,7 +53,7 @@ import mg.lagrace.api.auth.persistence.UserRepository;
 
 @Service
 public class BookingPoolService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
     private static final ZoneId MADAGASCAR = ZoneId.of("Indian/Antananarivo");
     private final BookingRoomService common;
     private final BookingRepository bookingRepository;

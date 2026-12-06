@@ -42,13 +42,13 @@ import mg.lagrace.api.booking.application.BookingChangesService;
 import mg.lagrace.api.booking.application.BookingPaymentService;
 import org.springframework.web.bind.annotation.PatchMapping;
 import mg.lagrace.api.auth.application.RequiresPermissions;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @RestController
 @RequestMapping("/bookings")
 public class BookingController {
-    @Autowired private BookingPermissionService bookingPermissionService;
+    @Autowired private PermissionService bookingPermissionService;
     private final BookingRoomService bookingRoomService;
     private final BookingSpaceService bookingSpaceService;
     private final BookingPoolService bookingPoolService;

@@ -22,7 +22,7 @@ import org.springframework.security.core.Authentication;
 import mg.lagrace.api.booking.dto.meeting.BookingMeetingRoomRequest;
 import mg.lagrace.api.booking.dto.meeting.BookingMeetingRoomUpdateRequest;
 import mg.lagrace.api.auth.User;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.charge.BookingCharge;
 import mg.lagrace.api.booking.core.Booking;
 import mg.lagrace.api.booking.core.BookingLineStatus;
@@ -62,7 +62,7 @@ import mg.lagrace.api.payment.PaymentMethod;
 
 @Service
 public class BookingMeetingRoomService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
     private static final ZoneId MADAGASCAR = ZoneId.of("Indian/Antananarivo");
     private static final String MEETING_SCOPE = "MEETING_ROOM";
 

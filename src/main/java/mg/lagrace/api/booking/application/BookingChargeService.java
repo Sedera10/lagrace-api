@@ -35,7 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import mg.lagrace.api.booking.dto.BookingBanquetCreateRequest;
 import mg.lagrace.api.auth.User;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.charge.BookingCharge;
 import mg.lagrace.api.booking.core.Booking;
 import mg.lagrace.api.booking.core.BookingRepository;
@@ -54,7 +54,7 @@ import mg.lagrace.api.exceptions.ValidationException;
 
 @Service
 public class BookingChargeService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
     private final BookingRepository bookings; private final BookingChargeRepository charges;
     private final MenuItemRepository menuItems; private final MenuItemRateRepository menuRates;
     private final AdditionalServiceRepository additionalServices; private final BookingRoomRepository rooms;

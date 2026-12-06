@@ -39,7 +39,7 @@ import mg.lagrace.api.auth.persistence.UserRepository;
 
 @Service
 public class InvoiceCreditService {
-    @Autowired private mg.lagrace.api.auth.application.BookingPermissionService permissions;
+    @Autowired private mg.lagrace.api.auth.application.PermissionService permissions;
     private static final Set<String> CREDITABLE_STATUSES = Set.of("ISSUED", "PARTIALLY_CREDITED");
 
     private final InvoiceRepository invoices;

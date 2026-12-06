@@ -15,7 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import mg.lagrace.api.auth.User;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.core.Booking;
 import mg.lagrace.api.booking.meetingroom.BookingMeetingRoom;
 import mg.lagrace.api.booking.pool.BookingPool;
@@ -30,7 +30,7 @@ import mg.lagrace.api.auth.persistence.UserRepository;
 
 @Service
 public class BookingTypedLineActionService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
     private static final ZoneId MADAGASCAR = ZoneId.of("Indian/Antananarivo");
     private final BookingPoolRepository pools;
     private final BookingMeetingRoomRepository meetingRooms;

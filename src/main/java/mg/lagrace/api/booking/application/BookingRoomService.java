@@ -38,7 +38,7 @@ import mg.lagrace.api.booking.dto.room.BookingRoomExtendRequest;
 import mg.lagrace.api.booking.dto.room.BookingRoomCheckInRequest;
 import mg.lagrace.api.booking.dto.room.BookingRoomCheckOutRequest;
 import mg.lagrace.api.auth.User;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.charge.BookingCharge;
 import mg.lagrace.api.booking.core.Booking;
 import mg.lagrace.api.booking.core.BookingLineStatus;
@@ -85,7 +85,7 @@ import mg.lagrace.api.auth.persistence.UserRepository;
 
 @Service
 public class BookingRoomService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
     private final BookingRepository bookingRepo;
     private final BookingRoomRepository bookingRoomRepo;
     private final BookingChargeRepository bookingChargeRepo;

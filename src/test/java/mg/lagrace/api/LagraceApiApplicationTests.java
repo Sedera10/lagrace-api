@@ -22,6 +22,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -30,6 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -91,6 +94,30 @@ import mg.lagrace.api.booking.application.BookingMeetingRoomService;
 @SpringBootTest
 @ExtendWith(MockitoExtension.class)
 class LagraceApiApplicationTests {
+
+    @BeforeEach
+    void authenticateAdminForDirectServiceCalls() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("ADMIN", null, adminAuthorities()));
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static List<SimpleGrantedAuthority> adminAuthorities() {
+        return List.of(
+                "ROLE_Administrateur", "PERM_BOOKING_READ", "PERM_BOOKING_UPDATE", "PERM_BOOKING_CONFIRM",
+                "PERM_BOOKING_CANCEL", "PERM_BOOKING_CLOSE", "PERM_ROOM_UPDATE", "PERM_ROOM_EXTEND",
+                "PERM_ROOM_CHECK_IN", "PERM_ROOM_CHECK_OUT", "PERM_ROOM_CANCEL", "PERM_ROOM_SET_INCLUDED",
+                "PERM_CHARGE_ADD", "PERM_CHARGE_UPDATE", "PERM_CHARGE_VOID", "PERM_CHARGE_SET_INCLUDED",
+                "PERM_OTHER_ADD", "PERM_OTHER_UPDATE", "PERM_OTHER_VOID", "PERM_OTHER_DISCOUNT",
+                "PERM_PAYMENT_COLLECT", "PERM_PAYMENT_REFUND", "PERM_DEPOSIT_COLLECT", "PERM_DEPOSIT_REFUND",
+                "PERM_INVOICE_READ", "PERM_INVOICE_ISSUE", "PERM_CATALOG_READ", "PERM_CATALOG_MANAGE",
+                "PERM_ACCESS_MANAGE")
+                .stream().map(SimpleGrantedAuthority::new).toList();
+    }
 
     @Autowired
     private BookingRepository bookingRepository;
@@ -278,7 +305,7 @@ class LagraceApiApplicationTests {
 
         var line = bookingSpaceRepository.findAllByBooking_IdBooking(result.id()).get(0);
         var authentication = new UsernamePasswordAuthenticationToken("ADMIN", "test",
-            List.of(new SimpleGrantedAuthority("ROLE_Administrateur")));
+            adminAuthorities());
         var nonAdmin = new UsernamePasswordAuthenticationToken("ADMIN", "test");
         entityManager.clear();
         line = bookingSpaceRepository.findById(line.getIdBookingSpace()).orElseThrow();
@@ -376,7 +403,7 @@ class LagraceApiApplicationTests {
         var created = bookingSpaceService.createBooking(request, "ADMIN");
         var line = bookingSpaceRepository.findAllByBooking_IdBooking(created.id()).get(0);
         var authentication = new UsernamePasswordAuthenticationToken("ADMIN", "test",
-            List.of(new SimpleGrantedAuthority("ROLE_Administrateur")));
+            adminAuthorities());
 
         BookingSpaceUpdateRequest update = new BookingSpaceUpdateRequest(
             line.getVersion(),
@@ -440,7 +467,7 @@ class LagraceApiApplicationTests {
             List.of(new BookingSpaceRequest.BanquetItem(otherMenuType.getIdMenuType(), Math.min(90, guestCount))),
             null, null, null, null, null, true, null);
         var created = bookingSpaceService.createBooking(createRequest, "ADMIN");
-        var authentication = new UsernamePasswordAuthenticationToken("ADMIN", "test");
+        var authentication = new UsernamePasswordAuthenticationToken("ADMIN", "test", adminAuthorities());
 
         bookingChargeService.addBanquet(created.id(), new BookingBanquetCreateRequest(lowerTier.getMenuType().getIdMenuType(), lowerTier.getMaxPersons()), authentication);
         BookingCharge buffetCharge = bookingChargeRepository.findAllByBooking_IdBooking(created.id()).stream()
@@ -482,9 +509,9 @@ class LagraceApiApplicationTests {
             List.of(new BookingSpaceRequest.BanquetItem(1L, 10)),
             null, null, null, null, null, true, null);
         var created = bookingSpaceService.createBooking(createRequest, "ADMIN");
-        var authentication = new UsernamePasswordAuthenticationToken("ADMIN", "test");
+        var authentication = new UsernamePasswordAuthenticationToken("ADMIN", "test", adminAuthorities());
         var authorized = new UsernamePasswordAuthenticationToken("ADMIN", "test",
-            List.of(new SimpleGrantedAuthority("ROLE_Administrateur")));
+            adminAuthorities());
 
         AdditionalService freeService = additionalServiceRepository.findAll().stream()
             .filter(service -> service.isActive() && service.isFreeWithCaterer()
@@ -529,7 +556,7 @@ class LagraceApiApplicationTests {
             null, null, null, null, null, null, true, null);
         var created = bookingSpaceService.createBooking(createRequest, "ADMIN");
         var authentication = new UsernamePasswordAuthenticationToken("ADMIN", "test",
-            List.of(new SimpleGrantedAuthority("ROLE_Administrateur")));
+            adminAuthorities());
         Long methodId = paymentMethodRepository.findAll().stream().findFirst().orElseThrow().getIdMethod();
 
         UUID collectRequestId = UUID.randomUUID();
@@ -588,7 +615,7 @@ class LagraceApiApplicationTests {
         var created = bookingSpaceService.createBooking(createRequest, "ADMIN");
         var line = bookingSpaceRepository.findAllByBooking_IdBooking(created.id()).get(0);
         var authentication = new UsernamePasswordAuthenticationToken("ADMIN", "test",
-            List.of(new SimpleGrantedAuthority("ROLE_Administrateur")));
+            adminAuthorities());
         Object previous = ReflectionTestUtils.getField(bookingSpaceActionService, "depositRequiredBeforeStart");
         ReflectionTestUtils.setField(bookingSpaceActionService, "depositRequiredBeforeStart", true);
         try {
@@ -612,7 +639,7 @@ class LagraceApiApplicationTests {
             null, null, null, null, null, null, true, null);
         var created = bookingSpaceService.createBooking(createRequest, "ADMIN");
         var authentication = new UsernamePasswordAuthenticationToken("ADMIN", "test",
-            List.of(new SimpleGrantedAuthority("ROLE_Administrateur")));
+            adminAuthorities());
         AdditionalService spaceService = additionalServiceRepository.findAll().stream()
             .filter(service -> service.isActive() && !service.isDeposit()
                 && service.getCateringCondition() == null

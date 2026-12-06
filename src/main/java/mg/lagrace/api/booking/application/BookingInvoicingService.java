@@ -18,7 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.billing.Invoice;
 import mg.lagrace.api.billing.InvoiceLine;
 import mg.lagrace.api.billing.InvoiceSummary;
@@ -46,7 +46,7 @@ import mg.lagrace.api.billing.persistence.InvoiceSummaryRepository;
 @Service
 @Transactional(readOnly = true)
 public class BookingInvoicingService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
 
     private final BookingRepository bookings;
     private final BillingReadService billingRead;

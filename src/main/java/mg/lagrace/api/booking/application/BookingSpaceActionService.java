@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import mg.lagrace.api.auth.User;
-import mg.lagrace.api.auth.application.BookingPermissionService;
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.booking.space.BookingSpace;
 import mg.lagrace.api.booking.dto.BookingDetailResponse;
 import mg.lagrace.api.booking.dto.BookingStatusActionRequest;
@@ -29,7 +29,7 @@ import mg.lagrace.api.auth.persistence.UserRepository;
 
 @Service
 public class BookingSpaceActionService {
-    @Autowired private BookingPermissionService permissions;
+    @Autowired private PermissionService permissions;
     private static final ZoneId MADAGASCAR = ZoneId.of("Indian/Antananarivo");
     private final BookingSpaceRepository spaces;
     private final BookingBalanceRepository balances;

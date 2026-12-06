@@ -10,6 +10,9 @@ import mg.lagrace.api.contact.model.ContactStatus;
 import mg.lagrace.api.contact.persistence.ContactMessageRepository;
 import mg.lagrace.api.contact.persistence.ContactMessageSpecifications;
 import mg.lagrace.api.exceptions.ResourceNotFoundException;
+import mg.lagrace.api.mail.application.MailDispatcher;
+import mg.lagrace.api.mail.application.MailService;
+import org.springframework.beans.factory.annotation.Value;
 import mg.lagrace.api.notification.application.NotificationService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,20 +23,53 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ContactMessageService {
+    private static final System.Logger LOGGER = System.getLogger(ContactMessageService.class.getName());
+
     private final ContactMessageRepository messages;
     private final NotificationService notifications;
+    private final MailService mail;
+    private final MailDispatcher mailDispatcher;
+    private final String contactRecipient;
 
-    public ContactMessageService(ContactMessageRepository messages, NotificationService notifications) {
+    public ContactMessageService(ContactMessageRepository messages, NotificationService notifications,
+            MailService mail, MailDispatcher mailDispatcher,
+            @Value("${app.mail.contact-to:}") String contactRecipient) {
         this.messages = messages;
         this.notifications = notifications;
+        this.mail = mail;
+        this.mailDispatcher = mailDispatcher;
+        this.contactRecipient = contactRecipient == null ? "" : contactRecipient.trim();
     }
 
-    /** Enregistre le message et sa notification dans la même transaction. */
+    /** Enregistre le message et sa notification dans la même transaction, puis prévient l'hôtel par e-mail. */
     @Transactional
     public ContactMessageResponse create(ContactMessageInput input, Long customerId) {
         ContactMessage saved = messages.save(toEntity(input, customerId));
         notifications.notifyContactMessage(saved.getId(), notificationTitle(saved), notificationBody(saved));
+        if (!contactRecipient.isEmpty()) {
+            // Après commit et en arrière-plan : un échec SMTP ne doit jamais faire perdre le message.
+            String subject = notificationTitle(saved);
+            String body = notificationBody(saved);
+            String replyTo = saved.getEmail();
+            Long id = saved.getId();
+            mailDispatcher.dispatchAfterCommit(() -> deliverToHotel(id, subject, body, replyTo));
+        } else {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "Contact message {0} saved but no e-mail sent: app.mail.contact-to / MAIL_CONTACT_TO / MAIL_FROM is empty.",
+                    saved.getId());
+        }
         return ContactMessageResponse.toContactResponse(saved);
+    }
+
+    private void deliverToHotel(Long id, String subject, String body, String replyTo) {
+        try {
+            mail.sendContactNotification(contactRecipient, subject, body, replyTo);
+        } catch (RuntimeException exception) {
+            Throwable root = exception;
+            while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+            LOGGER.log(System.Logger.Level.WARNING, "Contact message {0}: e-mail delivery failed (root cause: {1}: {2}).",
+                    id, root.getClass().getName(), root.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)
