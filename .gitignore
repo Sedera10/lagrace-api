@@ -34,3 +34,6 @@ build/
 
 ### .env pour le CLOUDINARY
 .env
+.neon
+node_modules/
+.env.local
