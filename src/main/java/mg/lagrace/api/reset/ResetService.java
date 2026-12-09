@@ -2,14 +2,13 @@ package mg.lagrace.api.reset;
 
 import static mg.lagrace.api.reset.ResetModels.*;
 
-import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -17,16 +16,22 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.EncodedResource;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
@@ -35,11 +40,14 @@ import mg.lagrace.api.exceptions.ValidationException;
 
 @Service
 public class ResetService {
+    private static final Logger log = LoggerFactory.getLogger(ResetService.class);
+
     private record TableRule(String name, String dateColumn, String identityColumn) {}
 
     private static final Map<ResetModule, List<TableRule>> TABLES = Map.of(
         ResetModule.EMPLOYEE, rules("leave_request:created_at:id_leave_request", "document:employee.created_at:id_document", "employee:created_at:id_employee"),
-        ResetModule.CUSTOMER, rules("customer_tag_link:assigned_at:null", "customer_note:created_at:id_note", "customer_change_log:changed_at:id_change", "customer_merge_log:merged_at:id_merge", "customer:created_at:id_customer"),
+        ResetModule.CUSTOMER, rules("customer_tag_link:assigned_at:null", "customer_note:created_at:id_note", "customer_change_log:changed_at:id_change", "customer_merge_log:merged_at:id_merge",
+            "client_web_session:created_at:null", "contact_message:created_at:id_contact_message", "customer:created_at:id_customer"),
         ResetModule.CATALOG, rules(
             "room_status_history:changed_at:id_history", "room_rate:created_at:id_rate", "room_type_equipment:null:null",
             "room_photo:created_at:id_photo", "room:created_at:id_room", "room_type:created_at:id_type",
@@ -53,7 +61,7 @@ public class ResetService {
             "booking_change_log:changed_at:id_change", "booking_status_history:changed_at:id_history",
             "booking_room:created_at:id_booking_room", "booking_pool:created_at:id_booking_pool", "booking_space:created_at:id_booking_space",
             "booking_meeting_room:created_at:id_booking_meeting_room", "booking_charge:created_at:id_charge", "booking_other:created_at:id_other",
-            "payment:paid_at:id_payment", "booking:created_at:id_booking"),
+            "payment:paid_at:id_payment", "notification:created_at:id_notification", "booking:created_at:id_booking"),
         ResetModule.INVOICING, rules("invoice_line:invoice.created_at:id_invoice_line", "invoice:created_at:id_invoice", "invoice_number_counter:null:null"),
         ResetModule.VISITS, rules("visit:started_at:id_visit", "visitor:created_at:id_visitor")
     );
@@ -65,8 +73,16 @@ public class ResetService {
         ResetModule.BOOKINGS, Set.of(ResetModule.INVOICING),
         ResetModule.INVOICING, Set.of(), ResetModule.PHOTOS, Set.of(), ResetModule.VISITS, Set.of()
     );
+    /** Séquences de référence (trigger fn_set_ref) à redémarrer quand la table qui les utilise est vidée. */
+    private static final Map<ResetModule, List<String>> REFERENCE_SEQUENCES = Map.of(
+        ResetModule.CUSTOMER, List.of("seq_ref_customer"),
+        ResetModule.BOOKINGS, List.of("seq_ref_booking", "seq_ref_room", "seq_ref_pool", "seq_ref_meeting",
+                "seq_ref_space", "seq_ref_charge", "seq_ref_other")
+    );
     private static final Set<String> CATALOG_PHOTO_TYPES = Set.of("ROOM", "ROOM_TYPE", "SPACE", "POOL");
     private static final Set<String> PROTECTED_PHOTO_TYPES = Set.of("USER");
+    /** Données de référence recréées par le mode « Réinitialiser » pour le module Catalogue (extrait de Init.sql). */
+    private static final String CATALOG_SEED_SCRIPT = "db/reset/catalog-seed.sql";
     private static final String DEFAULT_BEFORE_DATE = "2026-02-01";
 
     private final JdbcTemplate jdbc;
@@ -104,13 +120,13 @@ public class ResetService {
         requireAccess(actor);
         validate(request == null ? null : request.modules(), request == null ? null : request.mode(),
                 request == null ? null : request.beforeDate());
-        if (!enabled) throw new ValidationException("La rÃ©initialisation est dÃ©sactivÃ©e par la configuration.");
+        if (!enabled) throw new ValidationException("La réinitialisation est désactivée par la configuration.");
         Set<ResetModule> affected = expand(request.modules());
         Map<String, String> blocked = blockedReasons(affected);
         if (!blocked.isEmpty()) throw new ValidationException(String.join(" ", blocked.values()));
         String expectedPhrase = phrase(affected);
         if (!expectedPhrase.equals(request.confirmation()))
-            throw new ValidationException("La phrase de confirmation ne correspond pas aux modules concernÃ©s.", "confirmation");
+            throw new ValidationException("La phrase de confirmation ne correspond pas aux modules concernés.", "confirmation");
 
         Mode mode = request.mode();
         LocalDate beforeDate = mode == Mode.BEFORE_DATE ? effectiveDate(request.beforeDate()) : null;
@@ -119,17 +135,19 @@ public class ResetService {
         List<TableRule> selected = selectedTables(affected, mode, beforeDate);
         lockTargets(selected, photoTypes);
 
+        // Cloudinary est vidé en dernier (après le commit SQL) ; on ne mémorise ici que les identifiants.
+        List<String> cloudinaryAssets = photoTypes.isEmpty() ? List.of() : collectCloudinaryAssets(photoTypes, beforeDate);
         if (!photoTypes.isEmpty()) {
-            deleteCloudinaryPhotos(photoTypes, beforeDate);
             deletePhotoRows(photoTypes, beforeDate, deleted);
         }
 
-        List<TableRule> deleteOrder = foreignKeyDeleteOrder(selected);
         if (mode == Mode.BEFORE_DATE) {
-            for (TableRule table : deleteOrder) deleted.put(table.name(), deleteTable(table, mode, beforeDate));
+            // DELETE : les tables enfants doivent être vidées avant leurs parents.
+            for (TableRule table : foreignKeyDeleteOrder(selected)) deleted.put(table.name(), deleteTable(table, mode, beforeDate));
         } else {
-            for (TableRule table : deleteOrder) deleted.put(table.name(), countTable(table, mode, beforeDate));
-            String truncateList = deleteOrder.stream().map(table -> "public." + table.name()).collect(Collectors.joining(", "));
+            // TRUNCATE d'un seul bloc : PostgreSQL gère lui-même les clés étrangères entre les tables listées.
+            for (TableRule table : selected) deleted.put(table.name(), countTable(table, mode, beforeDate));
+            String truncateList = selected.stream().map(table -> "public." + table.name()).collect(Collectors.joining(", "));
             if (!truncateList.isBlank()) jdbc.execute("TRUNCATE TABLE " + truncateList + " RESTART IDENTITY");
         }
 
@@ -139,6 +157,8 @@ public class ResetService {
             if (!photoTypes.isEmpty()) resetSequence("photo", "id_photo");
             if (photoTypes.stream().anyMatch(CATALOG_PHOTO_TYPES::contains)) resetSequence("room_photo", "id_photo");
         }
+        // « Réinitialiser » (et non « Vider ») restaure les données de référence du module, dans la même transaction.
+        if (mode == Mode.RESET && affected.contains(ResetModule.CATALOG)) restoreCatalogSeed();
         if (request.modules().contains(ResetModule.CUSTOMER)) restoreWalkInCustomer();
 
         long actorId = jdbc.queryForObject("SELECT id_user FROM users WHERE username=?", Long.class, actor);
@@ -146,6 +166,7 @@ public class ResetService {
                 "VALUES (?, ?, ?, ?, ?::jsonb) RETURNING id_reset", Long.class,
                 actorId, affected.stream().map(Enum::name).sorted().collect(Collectors.joining(",")), mode.name(), beforeDate,
                 new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(deleted).toString());
+        deleteCloudinaryAfterCommit(cloudinaryAssets);
         return new ExecutionResponse(List.copyOf(affected), mode, beforeDate, Map.copyOf(deleted), auditId,
                 OffsetDateTime.now().toString());
     }
@@ -160,9 +181,9 @@ public class ResetService {
 
     private void validate(Set<ResetModule> modules, Mode mode, LocalDate date) {
         if (modules == null || modules.isEmpty() || mode == null)
-            throw new ValidationException("Select at least one module and mode.");
+            throw new ValidationException("Sélectionnez au moins un module et une opération.");
         if (mode == Mode.BEFORE_DATE && effectiveDate(date).isAfter(LocalDate.now()))
-            throw new ValidationException("La date limite ne peut pas Ãªtre dans le futur.", "beforeDate");
+            throw new ValidationException("La date limite ne peut pas être dans le futur.", "beforeDate");
     }
 
     private Set<ResetModule> expand(Set<ResetModule> requested) {
@@ -178,9 +199,9 @@ public class ResetService {
 
     private Map<String, String> blockedReasons(Set<ResetModule> modules) {
         Map<String, String> result = new LinkedHashMap<>();
-        if (!enabled) result.put("disabled", "La rÃ©initialisation est dÃ©sactivÃ©e cÃ´tÃ© serveur.");
+        if (!enabled) result.put("disabled", "La réinitialisation est désactivée côté serveur.");
         if (isProduction() && modules.contains(ResetModule.INVOICING))
-            result.put("production-invoicing", "La facturation est interdite en production; les dÃ©pendances de cette sÃ©lection incluent la facturation.");
+            result.put("production-invoicing", "La facturation est interdite en production; les dépendances de cette sélection incluent la facturation.");
         return result;
     }
 
@@ -227,28 +248,46 @@ public class ResetService {
         return types.stream().filter(type -> !PROTECTED_PHOTO_TYPES.contains(type)).sorted().toList();
     }
 
-    private void deleteCloudinaryPhotos(List<String> types, LocalDate date) {
-        List<CloudAsset> assets = new ArrayList<>();
-        String predicate = "item_type IN ('" + String.join("','", types) + "')";
-        if (date != null) predicate += " AND created_at < ?";
-        List<Object> args = date == null ? List.of() : List.of(date);
-        RowCallbackHandler photoRows = rs -> assets.add(new CloudAsset(rs.getString(1)));
-        jdbc.query("SELECT public_id FROM public.photo WHERE " + predicate, photoRows, args.toArray());
-        if (types.stream().anyMatch(CATALOG_PHOTO_TYPES::contains)) {
-            RowCallbackHandler legacyPhotoRows = rs -> assets.add(new CloudAsset(rs.getString(1)));
-            jdbc.query("SELECT public_id FROM public.room_photo WHERE " + datePredicate("created_at", date),
-                    legacyPhotoRows, date == null ? new Object[]{} : new Object[]{date});
+    /** Identifiants des images Cloudinary concernées ; à lire AVANT la suppression des lignes de photo. */
+    private List<String> collectCloudinaryAssets(List<String> types, LocalDate date) {
+        List<String> publicIds = new ArrayList<>();
+        String predicate = "item_type IN ('" + String.join("','", types) + "')" + (date != null ? " AND created_at < ?" : "");
+        Object[] args = date == null ? new Object[]{} : new Object[]{date};
+        publicIds.addAll(jdbc.queryForList("SELECT public_id FROM public.photo WHERE " + predicate, String.class, args));
+        if (types.stream().anyMatch(CATALOG_PHOTO_TYPES::contains))
+            publicIds.addAll(jdbc.queryForList("SELECT public_id FROM public.room_photo WHERE " + datePredicate("created_at", date), String.class, args));
+        return publicIds;
+    }
+
+    /**
+     * Les fichiers Cloudinary ne sont supprimés qu'une fois la transaction SQL validée (audit compris) :
+     * si elle échoue, aucune image n'est perdue. Une image qui ne peut pas être supprimée est seulement journalisée.
+     */
+    private void deleteCloudinaryAfterCommit(List<String> publicIds) {
+        if (publicIds.isEmpty()) return;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() { destroyCloudinaryAssets(publicIds); }
+            });
+        } else {
+            destroyCloudinaryAssets(publicIds);
         }
-        for (CloudAsset asset : assets) {
+    }
+
+    private void destroyCloudinaryAssets(List<String> publicIds) {
+        List<String> failed = new ArrayList<>();
+        for (String publicId : publicIds) {
             try {
-                Map<?, ?> response = cloudinary.uploader().destroy(asset.publicId(), ObjectUtils.asMap("resource_type", "image", "invalidate", true));
+                Map<?, ?> response = cloudinary.uploader().destroy(publicId, ObjectUtils.asMap("resource_type", "image", "invalidate", true));
                 String status = (String) response.get("result");
-                if (!"ok".equals(status) && !"not found".equals(status))
-                    throw new IllegalStateException("Suppression Cloudinary refusÃ©e : " + status);
-            } catch (IOException ex) {
-                throw new IllegalStateException("Impossible de supprimer les photos Cloudinary.", ex);
+                if (!"ok".equals(status) && !"not found".equals(status)) failed.add(publicId);
+            } catch (Exception ex) {
+                failed.add(publicId);
             }
         }
+        if (!failed.isEmpty())
+            log.warn("Réinitialisation terminée en base, mais {} image(s) Cloudinary n'ont pas pu être supprimées : {}", failed.size(), failed);
     }
 
     private void lockTargets(List<TableRule> tables, List<String> photoTypes) {
@@ -259,8 +298,6 @@ public class ResetService {
         String targets = names.stream().sorted().map(name -> "public." + name).collect(Collectors.joining(", "));
         jdbc.execute("LOCK TABLE " + targets + " IN ACCESS EXCLUSIVE MODE");
     }
-
-    private record CloudAsset(String publicId) {}
 
     private void deletePhotoRows(List<String> types, LocalDate date, Map<String, Long> deleted) {
         String predicate = "item_type IN ('" + String.join("','", types) + "')";
@@ -314,34 +351,36 @@ public class ResetService {
         return table.name().equals("customer") ? new Object[]{date, walkInCustomerId} : new Object[]{date};
     }
 
+    /** Ordre de suppression (DELETE) : une table n'est supprimée qu'après toutes les tables qui la référencent. */
     private List<TableRule> foreignKeyDeleteOrder(List<TableRule> tables) {
         Set<String> names = tables.stream().map(TableRule::name).collect(Collectors.toSet());
-        Map<String, Set<String>> childrenByParent = new HashMap<>();
-        Map<String, Integer> childCounts = new HashMap<>();
-        names.forEach(name -> childCounts.put(name, 0));
+        Map<String, Set<String>> parentsByChild = new HashMap<>();   // table -> tables qu'elle référence
+        Map<String, Integer> pendingChildren = new HashMap<>();      // table -> tables qui la référencent et restent à vider
+        names.forEach(name -> pendingChildren.put(name, 0));
         jdbc.query("SELECT child.relname, parent.relname FROM pg_constraint fk " +
                 "JOIN pg_class child ON child.oid=fk.conrelid JOIN pg_namespace cn ON cn.oid=child.relnamespace " +
                 "JOIN pg_class parent ON parent.oid=fk.confrelid JOIN pg_namespace pn ON pn.oid=parent.relnamespace " +
                 "WHERE fk.contype='f' AND cn.nspname='public' AND pn.nspname='public'",
                 rs -> {
                     String child = rs.getString(1), parent = rs.getString(2);
-                    if (names.contains(child) && names.contains(parent) && !child.equals(parent)) {
-                        if (childrenByParent.computeIfAbsent(parent, ignored -> new HashSet<>()).add(child))
-                            childCounts.compute(child, (ignored, count) -> count + 1);
-                    }
+                    if (names.contains(child) && names.contains(parent) && !child.equals(parent)
+                            && parentsByChild.computeIfAbsent(child, ignored -> new HashSet<>()).add(parent))
+                        pendingChildren.merge(parent, 1, Integer::sum);
                 });
-        ArrayDeque<String> ready = new ArrayDeque<>(names.stream().filter(name -> childCounts.get(name) == 0).sorted().toList());
+        ArrayDeque<String> ready = new ArrayDeque<>(names.stream().filter(name -> pendingChildren.get(name) == 0).sorted().toList());
         List<String> order = new ArrayList<>();
         while (!ready.isEmpty()) {
-            String child = ready.removeFirst(); order.add(child);
-            for (String parent : names) {
-                if (childrenByParent.getOrDefault(parent, Set.of()).contains(child)) {
-                    int remaining = childCounts.compute(parent, (ignored, count) -> count - 1);
-                    if (remaining == 0) ready.addLast(parent);
-                }
+            String table = ready.removeFirst();
+            order.add(table);
+            for (String parent : parentsByChild.getOrDefault(table, Set.of()).stream().sorted().toList()) {
+                if (pendingChildren.merge(parent, -1, Integer::sum) == 0) ready.addLast(parent);
             }
         }
-        if (order.size() != names.size()) throw new IllegalStateException("DÃ©pendance cyclique entre tables de rÃ©initialisation.");
+        if (order.size() != names.size()) {
+            Set<String> remaining = new java.util.TreeSet<>(names);
+            remaining.removeAll(order);
+            throw new IllegalStateException("Dépendance cyclique entre tables de réinitialisation : " + remaining);
+        }
         Map<String, TableRule> byName = tables.stream().collect(Collectors.toMap(TableRule::name, rule -> rule));
         return order.stream().map(byName::get).toList();
     }
@@ -360,10 +399,20 @@ public class ResetService {
         }
     }
 
+    private void restoreCatalogSeed() {
+        // Exécuté sur la connexion de la transaction en cours : en cas d'erreur, toute la réinitialisation est annulée.
+        jdbc.execute((ConnectionCallback<Void>) connection -> {
+            ScriptUtils.executeSqlScript(connection,
+                    new EncodedResource(new ClassPathResource(CATALOG_SEED_SCRIPT), StandardCharsets.UTF_8));
+            return null;
+        });
+    }
+
     private void restoreWalkInCustomer() {
         Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM customer WHERE id_customer=?", Integer.class, walkInCustomerId);
         if (exists != null && exists > 0) return;
-        jdbc.update("INSERT INTO customer(id_customer, lastname) OVERRIDING SYSTEM VALUE VALUES (?, 'Client de passage')", walkInCustomerId);
+        // Même identité que le script d'initialisation (Init.sql) ; firstname est obligatoire.
+        jdbc.update("INSERT INTO customer(id_customer, lastname, firstname) OVERRIDING SYSTEM VALUE VALUES (?, 'Client', 'de passage')", walkInCustomerId);
         jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('public.customer','id_customer'), " +
                 "GREATEST((SELECT COALESCE(MAX(id_customer),1) FROM customer),1), true)", Long.class);
     }
@@ -377,14 +426,17 @@ public class ResetService {
     }
 
     private void resetCustomReferenceSequences(Set<ResetModule> modules) {
-        if (modules.contains(ResetModule.CUSTOMER)) restart("seq_ref_customer");
-        if (modules.contains(ResetModule.BOOKINGS)) {
-            for (String sequence : List.of("seq_ref_booking", "seq_ref_room", "seq_ref_pool", "seq_ref_meeting",
-                    "seq_ref_space", "seq_ref_charge", "seq_ref_other")) restart(sequence);
+        for (ResetModule module : modules) {
+            for (String sequence : REFERENCE_SEQUENCES.getOrDefault(module, List.of())) restart(sequence);
         }
     }
 
     private void restart(String sequence) {
+        // Une séquence absente de la base ne doit pas faire échouer toute la réinitialisation.
+        if (jdbc.queryForObject("SELECT to_regclass(?)", String.class, "public." + sequence) == null) {
+            log.warn("Séquence {} introuvable : non réinitialisée.", sequence);
+            return;
+        }
         jdbc.queryForObject("SELECT setval('public." + sequence + "', 1, false)", Long.class);
     }
 

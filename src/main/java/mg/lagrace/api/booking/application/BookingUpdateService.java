@@ -159,11 +159,11 @@ public class BookingUpdateService {
 
     private Customer createCustomer(NewCustomer request) {
         if (request == null) throw new ValidationException("newCustomer est obligatoire.");
-        if (request.lastname() == null || request.lastname().isBlank() || request.firstname() == null || request.firstname().isBlank())
-            throw new ValidationException("Le nom et le prénom du client sont obligatoires.");
+        if (request.lastname() == null || request.lastname().isBlank())
+            throw new ValidationException("Le nom du client est obligatoire.");
         if ((request.documentId() == null) != (request.identificationNumber() == null || request.identificationNumber().isBlank()))
             throw new ValidationException("Le type de document et le numéro d'identification doivent être fournis ensemble.");
-        Customer customer = new Customer(); customer.setLastName(request.lastname().trim()); customer.setFirstName(request.firstname().trim());
+        Customer customer = new Customer(); customer.setLastName(request.lastname().trim()); customer.setFirstName(request.firstname() == null || request.firstname().isBlank() ? null : request.firstname().trim());
         customer.setDateOfBirth(request.dateOfBirth()); customer.setEmail(request.email()); customer.setPhone(request.phone()); customer.setAddress(request.address());
         customer.setIdentificationNumber(request.identificationNumber());
         if (request.documentId() != null) customer.setDocument(documents.findById(request.documentId()).orElseThrow(() -> new ResourceNotFoundException("Type de document introuvable.")));

@@ -90,6 +90,16 @@ public class BookingController {
                 .body(ApiResponse.success(booking, "Réservation créée avec succès."));
     }
 
+    @PostMapping("/{bookingId}/rooms")
+    @RequiresPermissions({"BOOKING_UPDATE"})
+    public ResponseEntity<ApiResponse<mg.lagrace.api.booking.dto.BookingDetailResponse>> addRoomToBooking(
+            @PathVariable Long bookingId,
+            @Valid @RequestBody mg.lagrace.api.booking.dto.room.BookingRoomAddRequest request,
+            Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(bookingRoomService.addRoom(bookingId, request, authentication), "Chambre ajoutée au dossier."));
+    }
+
     @PostMapping({"/space", "/spaces"})
     @RequiresPermissions({"BOOKING_UPDATE"})
     public ResponseEntity<ApiResponse<BookingDetailResponse>> createBookingSpace(

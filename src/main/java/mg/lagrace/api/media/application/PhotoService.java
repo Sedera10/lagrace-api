@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 import mg.lagrace.api.media.dto.photo.PhotoResponse;
 import mg.lagrace.api.media.dto.photo.UpdatePhotoRequest;
+import mg.lagrace.api.exceptions.ExternalServiceException;
 import mg.lagrace.api.exceptions.ResourceNotFoundException;
 import mg.lagrace.api.exceptions.ValidationException;
 import mg.lagrace.api.media.Photo;
@@ -61,17 +62,24 @@ public class PhotoService {
         String cleanCaption = normalize(caption, "La légende");
         String cleanAlt = normalize(altText, "Le texte alternatif");
 
-        Map<?, ?> result = cloudinary.uploader().upload(
-                file.getBytes(),
-                ObjectUtils.asMap(
-                        "resource_type", "image",
-                        "folder", "hotel/" + type.getFolder() + "/" + itemId,
-                        "public_id", UUID.randomUUID().toString(),
-                        "overwrite", false,
-                        "quality", "auto",
-                        "fetch_format", "auto"
-                )
-        );
+        Map<?, ?> result;
+        try {
+            result = cloudinary.uploader().upload(
+                    file.getBytes(),
+                    ObjectUtils.asMap(
+                            "resource_type", "image",
+                            "folder", "hotel/" + type.getFolder() + "/" + itemId,
+                            "public_id", UUID.randomUUID().toString(),
+                            "overwrite", false,
+                            "quality", "auto",
+                            "fetch_format", "auto"
+                    )
+            );
+        } catch (IOException e) {
+            // Coupure réseau / connexion réinitialisée pendant l'envoi vers Cloudinary
+            throw new ExternalServiceException(
+                    "Le service d'images est injoignable pour le moment. Vérifiez la connexion Internet puis réessayez.", e);
+        }
 
         String secureUrl = (String) result.get("secure_url");
         String publicId = (String) result.get("public_id");

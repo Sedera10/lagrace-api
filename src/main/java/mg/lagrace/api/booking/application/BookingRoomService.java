@@ -331,7 +331,9 @@ public class BookingRoomService {
         requireVersion(line, request == null ? null : request.version(), authentication,
             request == null ? null : request.reason());
         String bookingStatus = booking.getStatus().getCode();
-        if (!Set.of("PENDING", "CONFIRMED").contains(bookingStatus))
+        // IN_PROGRESS reste autorisé : une autre ligne du dossier peut encore être enregistrée à l'arrivée
+        // tant qu'elle est CONFIRMED (contrôlé juste après).
+        if (!Set.of("PENDING", "CONFIRMED", "IN_PROGRESS").contains(bookingStatus))
             throw new ConflictException("FORBIDDEN_TRANSITION", "L'arrivée est impossible dans l'état actuel du dossier.");
         if (!"CONFIRMED".equals(line.getStatus() == null ? null : line.getStatus().getCode()))
             throw new ConflictException("FORBIDDEN_TRANSITION", "Seule une ligne CONFIRMED peut être enregistrée à l'arrivée.");
@@ -377,7 +379,7 @@ public class BookingRoomService {
             if (line.getCheckIn() == null || !departureDate.isAfter(line.getCheckIn()))
                 throw new ValidationException("Le départ doit laisser au moins une nuit.");
             UUID operationId = UUID.randomUUID();
-            changeLogger.log(booking.getIdBooking(), "ROOM", id, "CHECK_OUT", "check_out", line.getCheckOut(), departureDate,
+            changeLogger.log(booking.getIdBooking(), "ROOM", id, "UPDATE", "check_out", line.getCheckOut(), departureDate,
                     reason, currentUser(authentication).getIdUser(), operationId);
             line.setCheckOut(departureDate);
             bookingRoomRepo.saveAndFlush(line);
@@ -424,6 +426,44 @@ public class BookingRoomService {
                 ? "" : room.getStatus().getName().trim().toUpperCase();
         if (!"DISPONIBLE".equals(status))
             throw new UnprocessableEntityException("ROOM_UNAVAILABLE", "La chambre n'est pas réservable.");
+    }
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Transactional
+    public BookingDetailResponse addRoom(Long bookingId, mg.lagrace.api.booking.dto.room.BookingRoomAddRequest request,
+            Authentication authentication) {
+        permissions.require(authentication, "BOOKING_UPDATE");
+        Booking booking = bookingRepo.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Dossier introuvable avec l'id : " + bookingId));
+        requireOpenBooking(booking);
+        if (request == null || request.roomId() == null || request.checkIn() == null || request.checkOut() == null)
+            throw new ValidationException("La chambre, l'arrivée et le départ sont obligatoires.");
+        if (request.version() != null && !request.version().equals(booking.getVersion()))
+            throw new ConflictException("STALE_VERSION", "Le dossier a été modifié par quelqu'un d'autre.");
+        if (!request.checkOut().isAfter(request.checkIn()))
+            throw new ValidationException("La date de départ doit être après la date d'arrivée.");
+        if (request.checkIn().isBefore(LocalDate.now(clock)))
+            throw new ValidationException("La date d'arrivée ne peut pas être dans le passé.");
+        User user = currentUser(authentication);
+        Room room = validateRoomForBooking(request.roomId(), request.checkIn(), request.checkOut());
+        BookingRoom line = new BookingRoom();
+        line.setBooking(booking);
+        line.setRoom(room);
+        line.setCheckIn(request.checkIn());
+        line.setCheckOut(request.checkOut());
+        line.setUnitPrice(findRoomNightRate(room, request.checkIn()));
+        line.setStatus(findLineStatus("CONFIRMED"));
+        line.setActive(true);
+        line = bookingRoomRepo.saveAndFlush(line);
+        entityManager.refresh(line); // « nights » est une colonne générée par la base
+        saveHistory(booking, "ROOM", line.getIdBookingRoom(), "CONFIRMED", user);
+        BigDecimal newTotal = bookingBalanceRepo.findById(booking.getIdBooking())
+                .orElseThrow(() -> new IllegalStateException("Solde introuvable.")).getTotal();
+        if (request.expectedNewTotal() != null && request.expectedNewTotal().compareTo(newTotal) != 0)
+            throw new ConflictException("TOTAL_CHANGED", "Le total recalculé a changé.", "expectedNewTotal", newTotal);
+        return bookingDetailService.get(booking.getIdBooking());
     }
 
     @Transactional 
@@ -700,9 +740,8 @@ public class BookingRoomService {
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Client introuvable avec l'id : " + customerId));
         }
-        if (details == null || details.lastname() == null || details.lastname().isBlank()
-                || details.firstname() == null || details.firstname().isBlank()) {
-            throw new ValidationException("Le nom et le prénom du nouveau client sont obligatoires.");
+        if (details == null || details.lastname() == null || details.lastname().isBlank()) {
+            throw new ValidationException("Le nom du nouveau client est obligatoire.");
         }
         String identityNumber = details.identificationNumber() == null
                 ? null : details.identificationNumber().trim();
@@ -721,7 +760,7 @@ public class BookingRoomService {
 
         Customer customer = new Customer();
         customer.setLastName(details.lastname().trim());
-        customer.setFirstName(details.firstname() == null ? null : details.firstname().trim());
+        customer.setFirstName(details.firstname() == null || details.firstname().isBlank() ? null : details.firstname().trim());
         customer.setDateOfBirth(details.dateOfBirth());
         customer.setAddress(details.address() == null ? null : details.address().trim());
         customer.setEmail(details.email() == null ? null : details.email().trim());

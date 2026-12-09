@@ -226,7 +226,7 @@ public class WebsiteBookingService {
         String lines = response.lines().stream()
                 .map(line -> "• " + lineTypeLabel(line.type()) + (line.label() == null ? "" : " " + line.label()))
                 .collect(Collectors.joining("\n"));
-        return customer.getFirstName() + " " + customer.getLastName()
+        return (customer.getFirstName() == null ? "" : customer.getFirstName() + " ") + customer.getLastName()
                 + (contact.isEmpty() ? "" : " (" + contact + ")")
                 + "\n\n" + lines + "\n\nTotal estimé : " + response.total().toPlainString() + " Ar — en attente de confirmation.";
     }

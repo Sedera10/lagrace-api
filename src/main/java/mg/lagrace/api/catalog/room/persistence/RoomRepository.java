@@ -56,7 +56,8 @@ public interface RoomRepository extends JpaRepository<Room,Long> {
                 WHERE bookingRoom.room.isDeleted = false
                     AND bookingRoom.checkIn <= :date
                     AND bookingRoom.checkOut > :date
-                    AND bookingRoom.status.code <> 'CANCELED'
+                    AND bookingRoom.active = true
+                    AND bookingRoom.status.code IN ('CONFIRMED', 'CHECK_IN')
                     AND bookingRoom.booking.status.code <> 'CANCELED'
                 """)
         List<Long> findBookedRoomIdsOn(@Param("date") LocalDate date);

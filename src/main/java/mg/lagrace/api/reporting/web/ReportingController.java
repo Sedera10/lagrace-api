@@ -50,7 +50,8 @@ public class ReportingController {
 
 	private void requireFinance(Authentication authentication) {
 		if (authentication == null || authentication.getAuthorities().stream()
-				.noneMatch(authority -> authority.getAuthority().equals("ROLE_DROIT_FINANCES"))) {
+				.noneMatch(authority -> authority.getAuthority().equals("PERM_DROIT_FINANCES")
+						|| authority.getAuthority().equals("ROLE_DROIT_FINANCES"))) {
 			throw new AccessDeniedException("DROIT_FINANCES requis");
 		}
 	}

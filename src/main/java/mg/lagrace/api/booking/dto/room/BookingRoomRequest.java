@@ -39,7 +39,7 @@ public record BookingRoomRequest(
     // ----------------------------------------------------------------
     public record NewCustomer(
             @NotBlank @Size(max = 100) String lastname,
-            @NotBlank @Size(max = 100) String firstname,
+            @Size(max = 100) String firstname,   // facultatif
             LocalDate dateOfBirth,
             @Email @Size(max = 255) String email,
             @Size(max = 30) String phone,

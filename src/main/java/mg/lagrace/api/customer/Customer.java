@@ -26,7 +26,7 @@ public class Customer {
     @Column(name = "lastname", nullable = false, length = 100)
     private String lastName;
 
-    @Column(name = "firstname", nullable = false, length = 100)
+    @Column(name = "firstname", length = 100)
     private String firstName;
 
     @Column(name = "date_of_birth")

@@ -184,7 +184,7 @@ public class InvoiceCreditService {
                 .orElseThrow(() -> new ResourceNotFoundException("Statut d'avoir introuvable.")));
         original.setUpdatedAt(now);
         invoices.saveAndFlush(original);
-        changes.log(original.getBooking().getIdBooking(), "INVOICE", original.getIdInvoice(), "CREDIT",
+        changes.log(original.getBooking().getIdBooking(), "BOOKING", original.getBooking().getIdBooking(), "UPDATE",
                 "credit_note", null, credit.getInvoiceNumber(), request.reason().trim(), user.getIdUser(), UUID.randomUUID());
 
         InvoiceSummary after = summary(invoiceId);

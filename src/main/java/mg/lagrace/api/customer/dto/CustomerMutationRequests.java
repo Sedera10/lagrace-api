@@ -18,6 +18,18 @@ import java.util.Set;
 public final class CustomerMutationRequests {
     private CustomerMutationRequests() {}
 
+    /** Création d'une fiche client depuis la page Clients (nom et prénom obligatoires, le reste facultatif). */
+    public record Create(
+            @NotBlank(message = "Le nom est obligatoire.") @Size(max = 100, message = "Le nom est limité à 100 caractères.") String lastname,
+            @NotBlank(message = "Le prénom est obligatoire.") @Size(max = 100, message = "Le prénom est limité à 100 caractères.") String firstname,
+            LocalDate dateOfBirth,
+            @Size(max = 30, message = "Le téléphone est limité à 30 caractères.") String phone,
+            @Size(max = 255, message = "L’adresse e-mail est limitée à 255 caractères.") String email,
+            @Size(max = 255, message = "L’adresse est limitée à 255 caractères.") String address,
+            Long nationalityId,
+            Long documentId,
+            @Size(max = 100, message = "Le numéro de pièce est limité à 100 caractères.") String identificationNumber) {}
+
         public static final class Update {
                 @NotNull private Integer version;
                 @Size(max = 100) private String lastname;

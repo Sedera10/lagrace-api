@@ -203,7 +203,7 @@ public class BookingDetailService {
                                 open && canRead && permissions.isAuthorized(authentication, "ROOM_CHECK_IN") && "CONFIRMED".equals(status),
                                 open && canRead && permissions.isAuthorized(authentication, "ROOM_CHECK_OUT") && "CHECK_IN".equals(status), null, null,
                                 editable && canRead && permissions.isAuthorized(authentication, "ROOM_CANCEL"))
-                        : new AllowedLine(false, poolPrivate && canRead && permissions.isAuthorized(authentication, "ROOM_EXTEND") && open && Set.of("CONFIRMED", "CHECK_IN").contains(status), null, null,
+                        : new AllowedLine(editable && canRead && permissions.isAuthorized(authentication, "BOOKING_UPDATE"), poolPrivate && canRead && permissions.isAuthorized(authentication, "ROOM_EXTEND") && open && Set.of("CONFIRMED", "CHECK_IN").contains(status), null, null,
                                 open && canRead && permissions.isAuthorized(authentication, "BOOKING_UPDATE") && "CONFIRMED".equals(status),
                                 open && canRead && permissions.isAuthorized(authentication, "BOOKING_UPDATE") && "CHECK_IN".equals(status),
                                 editable && canRead && permissions.isAuthorized(authentication, "BOOKING_CANCEL"));

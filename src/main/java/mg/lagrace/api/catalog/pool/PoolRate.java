@@ -71,13 +71,13 @@ public class PoolRate {
     @Transient
     public String getAgeLabel() {
         if (maxAge != null && (minAge == null || minAge == 0 || minAge == 1)) {
-            return "Moins de " + (maxAge) + " ans";
+            return "Moins de " + (maxAge + 1) + " ans";
         }
         if (minAge != null && maxAge != null) {
             return minAge + " - " + maxAge + " ans";
         }
         if (minAge != null) {
-            return (minAge - 1) + " ans et plus";
+            return (minAge) + " ans et plus";
         }
         return null;
     }

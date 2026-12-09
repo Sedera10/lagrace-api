@@ -83,6 +83,14 @@ public class CustomerController {
         return ResponseEntity.ok(ApiResponse.success(customerService.alerts(id)));
     }
 
+    @PostMapping
+    public ResponseEntity<ApiResponse<CustomerFileResponse>> create(
+            @Valid @org.springframework.web.bind.annotation.RequestBody CustomerMutationRequests.Create request,
+            Authentication authentication) {
+        return ResponseEntity.status(201)
+                .body(ApiResponse.success(customerService.create(request, authentication), "Client créé avec succès."));
+    }
+
     @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<CustomerFileResponse>> update(@PathVariable Long id,
             @Valid @org.springframework.web.bind.annotation.RequestBody CustomerMutationRequests.Update request,

@@ -15,6 +15,7 @@ public enum PhotoItemType {
     ROOM_TYPE("room-types"),
     SPACE("spaces"),
     POOL("pools"),
+    MEETING_ROOM("meeting-rooms"),
     EMPLOYEE("employees"),
     USER("users");
 

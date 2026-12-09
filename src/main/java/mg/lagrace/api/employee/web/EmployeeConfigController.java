@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import mg.lagrace.api.auth.application.PermissionService;
 import mg.lagrace.api.shared.api.ApiResponse;
 import mg.lagrace.api.employee.dto.JobRequest;
 import mg.lagrace.api.employee.dto.JobResponse;
@@ -37,12 +39,17 @@ import java.io.IOException;
 	@RestController
 	@RequestMapping("/employee-configs")
 	public class EmployeeConfigController {
+		private static final String ACCESS_MANAGE = "ACCESS_MANAGE";
+
 		private final EmployeeConfigService service;
 		private final PhotoService photoService;
+		private final PermissionService permissions;
 
-		public EmployeeConfigController(EmployeeConfigService service, PhotoService photoService) {
+		public EmployeeConfigController(EmployeeConfigService service, PhotoService photoService,
+				PermissionService permissions) {
 			this.service = service;
 			this.photoService = photoService;
+			this.permissions = permissions;
 		}
 
 		@GetMapping("/departments")
@@ -180,19 +187,25 @@ import java.io.IOException;
 		}
 
 		@PostMapping("/employees")
-		public ResponseEntity<ApiResponse<EmployeeResponse>> addEmployee(@RequestBody EmployeeRequest request) {
+		public ResponseEntity<ApiResponse<EmployeeResponse>> addEmployee(@RequestBody EmployeeRequest request,
+				Authentication authentication) {
+			permissions.require(authentication, ACCESS_MANAGE);
 			EmployeeResponse created = service.getEmployee(service.addEmployee(request).getIdEmployee());
 			return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(created, "Employé créé avec succès."));
 		}
 
 		@PutMapping("/employees/{id}")
-		public ResponseEntity<ApiResponse<EmployeeResponse>> updateEmployee(@PathVariable Long id, @RequestBody EmployeeRequest request) {
+		public ResponseEntity<ApiResponse<EmployeeResponse>> updateEmployee(@PathVariable Long id, @RequestBody EmployeeRequest request,
+				Authentication authentication) {
+			permissions.require(authentication, ACCESS_MANAGE);
 			service.updateEmployee(id, request);
 			return ResponseEntity.ok(ApiResponse.success(service.getEmployee(id), "Employé mis à jour avec succès."));
 		}
 
 		@DeleteMapping("/employees/{id}")
-		public ResponseEntity<ApiResponse<Void>> deleteEmployee(@PathVariable Long id) throws IOException {
+		public ResponseEntity<ApiResponse<Void>> deleteEmployee(@PathVariable Long id, Authentication authentication)
+				throws IOException {
+			permissions.require(authentication, ACCESS_MANAGE);
 			service.getEmployeeEntity(id);
 			photoService.deleteAllFor(PhotoItemType.EMPLOYEE, id);
 			service.deleteEmployee(id);
@@ -205,7 +218,9 @@ import java.io.IOException;
 		}
 
 		@PostMapping("/documents")
-		public ResponseEntity<ApiResponse<DocumentResponse>> addDocument(@RequestBody DocumentRequest request) {
+		public ResponseEntity<ApiResponse<DocumentResponse>> addDocument(@RequestBody DocumentRequest request,
+				Authentication authentication) {
+			permissions.require(authentication, ACCESS_MANAGE);
 			var document = service.addDocument(request);
 			return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
 					service.getDocuments().stream().filter(item -> item.id().equals(document.getIdDocument())).findFirst().orElseThrow(),
@@ -220,7 +235,8 @@ import java.io.IOException;
 		@PostMapping(value = "/employees/{id}/photos", consumes = "multipart/form-data")
 		public ResponseEntity<ApiResponse<PhotoResponse>> uploadEmployeePhoto(@PathVariable Long id, @RequestParam("file") MultipartFile file,
 				@RequestParam(required = false) String caption, @RequestParam(required = false) String altText,
-				@RequestParam(defaultValue = "true") boolean isCover) throws IOException {
+				@RequestParam(defaultValue = "true") boolean isCover, Authentication authentication) throws IOException {
+			permissions.require(authentication, ACCESS_MANAGE);
 			return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
 					photoService.upload(PhotoItemType.EMPLOYEE, id, file, caption, altText, isCover)));
 		}

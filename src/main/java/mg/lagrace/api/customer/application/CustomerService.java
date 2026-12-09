@@ -349,6 +349,54 @@ public class CustomerService {
     public record Counts(int bookings, int invoices, int notes) {}
 
     @Transactional
+    public CustomerFileResponse create(CustomerMutationRequests.Create request, Authentication authentication) {
+        authenticatedUserId(authentication);
+        String lastname = trimToNull(request.lastname());
+        String firstname = trimToNull(request.firstname());
+        if (lastname == null || lastname.length() > 100)
+            throw new mg.lagrace.api.exceptions.ValidationException("Le nom est obligatoire et limité à 100 caractères.", "lastname");
+        if (firstname == null || firstname.length() > 100)
+            throw new mg.lagrace.api.exceptions.ValidationException("Le prénom est obligatoire et limité à 100 caractères.", "firstname");
+        String email = blankToNull(request.email());
+        if (email != null && !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))
+            throw new mg.lagrace.api.exceptions.ValidationException("L’adresse e-mail est invalide.", "email");
+        String phone = blankToNull(request.phone());
+        if (phone != null && phone.length() > 30)
+            throw new mg.lagrace.api.exceptions.ValidationException("Le téléphone est limité à 30 caractères.", "phone");
+        if (request.dateOfBirth() != null && request.dateOfBirth().isAfter(LocalDate.now(java.time.ZoneId.of("Indian/Antananarivo"))))
+            throw new mg.lagrace.api.exceptions.ValidationException("La date de naissance ne peut pas être dans le futur.", "dateOfBirth");
+        Long documentId = request.documentId();
+        String documentNumber = blankToNull(request.identificationNumber());
+        if ((documentId == null) != (documentNumber == null))
+            throw new mg.lagrace.api.exceptions.ValidationException("Le type et le numéro de pièce vont ensemble.", "documentId");
+        if (documentId != null) {
+            Integer known = jdbc.queryForObject("select count(*) from identification_document where id_document=?", Integer.class, documentId);
+            if (known == null || known == 0)
+                throw new ResourceNotFoundException("Type de pièce introuvable avec l'id : " + documentId);
+            var duplicate = jdbc.query("""
+                select id_customer, ref, concat_ws(' ', firstname, lastname) from customer
+                 where document_id=? and identification_number=? limit 1
+                """, rs -> rs.next() ? Map.of("customerId", rs.getLong(1), "reference", rs.getString(2), "fullName", rs.getString(3)) : null,
+                documentId, documentNumber);
+            if (duplicate != null)
+                throw new ConflictException("DUPLICATE_DOCUMENT", "Cette pièce d’identité est déjà utilisée.", duplicate);
+        }
+        Long nationalityId = request.nationalityId();
+        if (nationalityId != null) {
+            Integer known = jdbc.queryForObject("select count(*) from nationality where id_nationality=?", Integer.class, nationalityId);
+            if (known == null || known == 0)
+                throw new ResourceNotFoundException("Nationalité introuvable avec l'id : " + nationalityId);
+        }
+        Long id = jdbc.queryForObject("""
+            insert into customer(lastname, firstname, date_of_birth, phone, email, address,
+                                 nationality_id, document_id, identification_number)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning id_customer
+            """, Long.class, lastname, firstname, request.dateOfBirth(), phone, email,
+                blankToNull(request.address()), nationalityId, documentId, documentNumber);
+        return file(id).file();
+    }
+
+    @Transactional
     public CustomerFileResponse update(Long id, CustomerMutationRequests.Update request, Authentication authentication) {
         Long userId = authenticatedUserId(authentication);
         requireEditable(id, request.version());
@@ -366,8 +414,8 @@ public class CustomerService {
         String firstname = request.has("firstname") ? trimToNull(request.firstname()) : old.firstname();
         if (lastname == null || lastname.length() > 100)
             throw new mg.lagrace.api.exceptions.ValidationException("Le nom est obligatoire et limité à 100 caractères.", "lastname");
-        if (firstname == null || firstname.length() > 100)
-            throw new mg.lagrace.api.exceptions.ValidationException("Le prénom est obligatoire et limité à 100 caractères.", "firstname");
+        if (firstname != null && firstname.length() > 100)
+            throw new mg.lagrace.api.exceptions.ValidationException("Le prénom est limité à 100 caractères.", "firstname");
         String email = request.has("email") ? blankToNull(request.email()) : old.email();
         if (email != null && !org.springframework.util.StringUtils.hasText(email)) email = null;
         if (email != null && !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))

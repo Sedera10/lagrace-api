@@ -120,7 +120,9 @@ public class AccountService {
         User user = findCurrentUser(username);
         photos.upload(PhotoItemType.USER, user.getIdUser(), file, "Photo de profil",
                 "Photo de profil de " + user.getFirstName() + " " + user.getLastName(), true);
-        return response(user);
+        // PhotoService.clearCover vide le contexte de persistance : `user` est maintenant détaché et
+        // ses rôles (chargement différé) ne sont plus lisibles. On recharge donc l'utilisateur.
+        return response(findCurrentUser(username));
     }
 
     private AccountResponse response(User user) {
