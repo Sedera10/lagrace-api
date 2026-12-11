@@ -89,17 +89,17 @@ public class ReportingService {
                     SELECT br.unit_price * GREATEST(0, LEAST(br.check_out, (m.month_start + INTERVAL '1 month')::date)
                         - GREATEST(br.check_in, m.month_start)) AS amount
                     FROM booking_room br
-                    WHERE br.is_active AND br.check_in < (m.month_start + INTERVAL '1 month')::date
+                    WHERE (br.is_active OR br.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND br.check_in < (m.month_start + INTERVAL '1 month')::date
                       AND br.check_out > m.month_start
                     UNION ALL
                     SELECT bs.amount FROM booking_space bs
-                    WHERE bs.is_active AND bs.event_date >= m.month_start AND bs.event_date < m.month_start + INTERVAL '1 month'
+                    WHERE (bs.is_active OR bs.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND bs.event_date >= m.month_start AND bs.event_date < m.month_start + INTERVAL '1 month'
                     UNION ALL
                     SELECT bm.amount FROM booking_meeting_room bm
-                    WHERE bm.is_active AND bm.service_date >= m.month_start AND bm.service_date < m.month_start + INTERVAL '1 month'
+                    WHERE (bm.is_active OR bm.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND bm.service_date >= m.month_start AND bm.service_date < m.month_start + INTERVAL '1 month'
                     UNION ALL
                     SELECT bp.amount FROM booking_pool bp
-                    WHERE bp.is_active
+                    WHERE (bp.is_active OR bp.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT'))
                       AND (bp.starts_at AT TIME ZONE 'Indian/Antananarivo') >= m.month_start
                       AND (bp.starts_at AT TIME ZONE 'Indian/Antananarivo') < m.month_start + INTERVAL '1 month'
                     UNION ALL
@@ -119,7 +119,7 @@ public class ReportingService {
                        SUM(CASE WHEN i.invoice_type = 'CREDIT_NOTE' THEN -i.total ELSE i.total END) AS amount
                 FROM months m
                 JOIN invoice i ON i.issue_date >= m.month_start AND i.issue_date < m.month_start + INTERVAL '1 month'
-                JOIN invoice_status status ON status.id_status = i.status_id AND status.code = 'ISSUED'
+                JOIN invoice_status status ON status.id_status = i.status_id AND status.code IN ('ISSUED', 'PARTIALLY_CREDITED', 'CREDITED')
                 GROUP BY m.year, m.month
             ), collected AS (
                 SELECT m.year, m.month,
@@ -164,7 +164,7 @@ public class ReportingService {
                        SELECT COUNT(*)
                        FROM booking_room br
                        JOIN booking_line_status line_status ON line_status.id_booking_line_status = br.status_id
-                       WHERE br.is_active
+                       WHERE (br.is_active OR br.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT'))
                          AND line_status.code IN ('CHECK_IN', 'CHECK_OUT')
                          AND br.check_in <= days.day
                          AND br.check_out > days.day
@@ -182,16 +182,16 @@ public class ReportingService {
             FROM (
                 SELECT br.unit_price * GREATEST(0, LEAST(br.check_out, ?::date) - GREATEST(br.check_in, ?::date)) AS amount
                 FROM booking_room br
-                WHERE br.is_active AND br.check_in < ?::date AND br.check_out > ?::date
+                WHERE (br.is_active OR br.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND br.check_in < ?::date AND br.check_out > ?::date
                 UNION ALL
                 SELECT bs.amount FROM booking_space bs
-                WHERE bs.is_active AND bs.event_date >= ?::date AND bs.event_date < ?::date
+                WHERE (bs.is_active OR bs.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND bs.event_date >= ?::date AND bs.event_date < ?::date
                 UNION ALL
                 SELECT bm.amount FROM booking_meeting_room bm
-                WHERE bm.is_active AND bm.service_date >= ?::date AND bm.service_date < ?::date
+                WHERE (bm.is_active OR bm.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND bm.service_date >= ?::date AND bm.service_date < ?::date
                 UNION ALL
                 SELECT bp.amount FROM booking_pool bp
-                WHERE bp.is_active
+                WHERE (bp.is_active OR bp.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT'))
                   AND (bp.starts_at AT TIME ZONE 'Indian/Antananarivo') >= ?::date
                   AND (bp.starts_at AT TIME ZONE 'Indian/Antananarivo') < ?::date
                 UNION ALL
@@ -219,16 +219,16 @@ public class ReportingService {
                 SELECT 'Chambre' AS activity,
                        br.unit_price * GREATEST(0, LEAST(br.check_out, ?::date) - GREATEST(br.check_in, ?::date)) AS amount
                 FROM booking_room br
-                WHERE br.is_active AND br.check_in < ?::date AND br.check_out > ?::date
+                WHERE (br.is_active OR br.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND br.check_in < ?::date AND br.check_out > ?::date
                 UNION ALL
                 SELECT 'Espace', bs.amount FROM booking_space bs
-                WHERE bs.is_active AND bs.event_date >= ?::date AND bs.event_date < ?::date
+                WHERE (bs.is_active OR bs.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND bs.event_date >= ?::date AND bs.event_date < ?::date
                 UNION ALL
                 SELECT 'Salle de réunion', bm.amount FROM booking_meeting_room bm
-                WHERE bm.is_active AND bm.service_date >= ?::date AND bm.service_date < ?::date
+                WHERE (bm.is_active OR bm.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND bm.service_date >= ?::date AND bm.service_date < ?::date
                 UNION ALL
                 SELECT 'Piscine', bp.amount FROM booking_pool bp
-                WHERE bp.is_active
+                WHERE (bp.is_active OR bp.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT'))
                   AND (bp.starts_at AT TIME ZONE 'Indian/Antananarivo') >= ?::date
                   AND (bp.starts_at AT TIME ZONE 'Indian/Antananarivo') < ?::date
                 UNION ALL
@@ -266,7 +266,7 @@ public class ReportingService {
             SELECT COALESCE(SUM(CASE WHEN i.invoice_type = 'CREDIT_NOTE' THEN -i.total ELSE i.total END), 0)
             FROM invoice i
             JOIN invoice_status s ON s.id_status = i.status_id
-            WHERE s.code = 'ISSUED' AND i.issue_date >= ?::date AND i.issue_date < ?::date
+            WHERE s.code IN ('ISSUED', 'PARTIALLY_CREDITED', 'CREDITED') AND i.issue_date >= ?::date AND i.issue_date < ?::date
             """, from, toExclusive);
     }
     public BigDecimal collected(LocalDate from, LocalDate to) {
@@ -303,7 +303,7 @@ public class ReportingService {
                 FROM booking_room br
                 JOIN booking_line_status line_status ON line_status.id_booking_line_status = br.status_id
                 CROSS JOIN period
-                WHERE br.is_active AND line_status.code IN ('CHECK_IN', 'CHECK_OUT')
+                WHERE (br.is_active OR br.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND line_status.code IN ('CHECK_IN', 'CHECK_OUT')
                   AND br.check_in < period.to_date AND br.check_out > period.from_date
             )
             SELECT CASE WHEN room_count.value * (period.to_date - period.from_date) = 0 THEN 0
@@ -323,7 +323,7 @@ public class ReportingService {
                                          FILTER (WHERE line_status.code IN ('CHECK_IN', 'CHECK_OUT')), 0) AS numerator,
                    (room_count.value * (buckets.bucket_end - buckets.bucket_start))::numeric AS denominator
             FROM buckets CROSS JOIN room_count
-            LEFT JOIN booking_room br ON br.is_active
+            LEFT JOIN booking_room br ON (br.is_active OR br.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT'))
                 AND br.check_in < buckets.bucket_end AND br.check_out > buckets.bucket_start
             LEFT JOIN booking_line_status line_status ON line_status.id_booking_line_status = br.status_id
             GROUP BY buckets.bucket_start, buckets.bucket_end, room_count.value
@@ -399,7 +399,7 @@ public class ReportingService {
         return amount("reporting.average-stay", """
             SELECT COALESCE(AVG(br.nights), 0)
             FROM booking_room br
-            WHERE br.is_active AND br.check_in >= ?::date AND br.check_in < ?::date
+            WHERE (br.is_active OR br.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT')) AND br.check_in >= ?::date AND br.check_in < ?::date
             """, from, toExclusive);
     }
 
@@ -452,7 +452,7 @@ public class ReportingService {
             FROM room_type rt
             CROSS JOIN (SELECT ?::date AS from_date, ?::date AS to_date) params
             LEFT JOIN room r ON r.type_id = rt.id_type AND NOT r.is_deleted
-            LEFT JOIN booking_room br ON br.room_id = r.id_room AND br.is_active
+            LEFT JOIN booking_room br ON br.room_id = r.id_room AND (br.is_active OR br.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT'))
                 AND br.check_in < params.to_date AND br.check_out > params.from_date
             LEFT JOIN booking_line_status line_status ON line_status.id_booking_line_status = br.status_id
             GROUP BY rt.id_type, rt.name, params.from_date, params.to_date
@@ -511,7 +511,7 @@ public class ReportingService {
                        CASE line.line_type WHEN 'ROOM' THEN 'Chambre' WHEN 'SPACE' THEN 'Espace'
                            WHEN 'MEETING_ROOM' THEN 'Salle de réunion' WHEN 'POOL' THEN 'Piscine' END,
                        line.line_type
-                FROM v_booking_line line WHERE line.is_active
+                FROM v_booking_line line WHERE (line.is_active OR line.status_code='CHECK_OUT')
                 UNION ALL
                 SELECT charge.booking_id,
                        CASE WHEN charge.menu_item_id IS NOT NULL THEN 'Restaurant'
@@ -542,7 +542,7 @@ public class ReportingService {
                 LEFT JOIN LATERAL (
                     SELECT MIN((line.starts_at AT TIME ZONE 'Indian/Antananarivo')::date) AS period_start,
                            MAX((COALESCE(line.ends_at, line.starts_at) AT TIME ZONE 'Indian/Antananarivo')::date) AS period_end
-                    FROM v_booking_line line WHERE line.booking_id = b.id_booking AND line.is_active
+                    FROM v_booking_line line WHERE line.booking_id = b.id_booking AND (line.is_active OR line.status_code='CHECK_OUT')
                 ) dates ON TRUE
                 WHERE (b.created_at AT TIME ZONE 'Indian/Antananarivo') >= ?::date
                   AND (b.created_at AT TIME ZONE 'Indian/Antananarivo') < ?::date
@@ -640,7 +640,7 @@ public class ReportingService {
             SELECT to_char(months.month_start, 'YYYY-MM') AS label,
                    COALESCE(AVG(br.nights), 0) AS value
             FROM months CROSS JOIN period
-            LEFT JOIN booking_room br ON br.is_active
+            LEFT JOIN booking_room br ON (br.is_active OR br.status_id=(SELECT id_booking_line_status FROM booking_line_status WHERE code='CHECK_OUT'))
                 AND br.check_in >= GREATEST(months.month_start, period.from_date)
                 AND br.check_in < LEAST((months.month_start + INTERVAL '1 month')::date, period.to_date)
             GROUP BY months.month_start ORDER BY months.month_start

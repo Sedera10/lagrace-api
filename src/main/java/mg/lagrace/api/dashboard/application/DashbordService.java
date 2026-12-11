@@ -116,7 +116,7 @@ public class DashbordService {
     public Month month(LocalDate d) {
         d = date(d);
         return new Month(
-                reporting.revenueByActivity(d.withDayOfMonth(1), d.plusDays(1)),
+                reporting.revenueByActivity(d.withDayOfMonth(1), d),
                 reporting.occupancySeries(d.minusDays(13), d));
     }
 }
