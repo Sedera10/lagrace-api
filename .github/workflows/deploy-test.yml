@@ -1,0 +1,20 @@
+name: Deploy TEST
+on:
+  push:
+    branches: [dev]
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    environment: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Compilation
+        run: ./mvnw -B -DskipTests package
+      - name: Déclencher le déploiement Render
+        run: curl -fsS -X POST "${{ secrets.RENDER_HOOK }}"

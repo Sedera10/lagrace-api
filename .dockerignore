@@ -1,0 +1,8 @@
+target/
+.git/
+.github/
+.env
+.env.local
+node_modules/
+.neon
+docs/
